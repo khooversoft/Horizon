@@ -1,0 +1,24 @@
+﻿
+<MudPaper Elevation="6" Square="true" Style="height:100%; display:flex; flex-direction:column; background-color: var(--tool-background-color-frame); width: 72px; margin-left:1px">
+    <ToolNavBar Style="margin-top:11px; flex:1;">
+        <ToolNavButton Lines="@(["Home"])" Icon="@Icons.Material.Outlined.Home" Href="/" />
+        <ToolNavButton Lines="@(["Products"])" Icon="@Icons.Material.Outlined.Inventory" Href="/product-feature" />
+        <ToolNavButton Lines="@(["Orders"])" Icon="@Icons.Material.Outlined.PointOfSale" Href="/under-construction" />
+        <ToolNavButton Lines="@(["Customers"])" Icon="@Icons.Material.Outlined.People" Href="/under-construction" />
+        <ToolNavButton Lines="@(["Files"])" Icon="@Icons.Material.Outlined.Folder" Href="/files" />
+        <ToolNavButton Lines="@(["Settings"])" Icon="@Icons.Material.Outlined.Settings" Href="/under-construction" />
+        <ToolNavButton Lines="@(["Help"])" Icon="@MaterialSymbols.Outlined.QuestionMark" Href="/under-construction" />
+    </ToolNavBar>
+</MudPaper>
+
+@code {
+    @inject ISnackbar _snackbar;
+    @inject NavigationManager _navigation;
+    private string[] _btn1 = new string[] { "Workspace" };
+    private string[] _btn2 = new string[] { "My", "Workspace" };
+
+    private void msg(string btn)
+    {
+        _snackbar.Add($"You clicked {btn}", Severity.Info);
+    }
+}

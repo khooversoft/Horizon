@@ -1,0 +1,70 @@
+﻿@page "/product-feature/{section?}"
+
+<PageFrame>
+    <HeaderContent>
+        <MudStack Spacing="2" Justify="Justify.Center">
+            <MudText Typo="Typo.h4">Products</MudText>
+            <MudText Typo="Typo.caption">Manage products</MudText>
+        </MudStack>
+    </HeaderContent>
+
+    <LeftContent>
+        <MudStack>
+            <ToolPageMenu>
+
+                <ToolPageMenuItem Icon="@Icons.Material.Filled.Star" Href="@($"/product-feature/fav")" Text="Favorites" />
+
+                <ToolPageMenuItem Icon="@Icons.Material.Outlined.Person" Href="@($"/product-feature/products")" Text="Products" />
+
+                <MudText Style="margin: 20px 20px 10px 10px" Typo="Typo.h6">Settings</MudText>
+
+                <ToolPageMenuItem Icon="@Icons.Material.Outlined.AdminPanelSettings" Href="@($"/product-feature/create")" Text="Create Product" />
+
+            </ToolPageMenu>
+        </MudStack>
+    </LeftContent>
+
+    <ChildContent>
+        @switch (Section)
+        {
+            case "registry":
+                break;
+
+            default:
+                break;
+        }
+    </ChildContent>
+</PageFrame>
+
+@code {
+    @inject ISnackbar _snackbar;
+    @inject NavigationManager _nav;
+    [Parameter] public string Section { get; set; } = null!;
+    [Parameter] public string Mode { get; set; } = null!;
+
+    private bool _initialized = false;
+
+    protected override void OnParametersSet()
+    {
+        if (Section.IsEmpty())
+        {
+            _nav.NavigateTo($"/product-feature/fav", replace: true);
+            return;
+        }
+
+        _initialized = true;
+    }
+
+    private void SetFavorite(PackageDescription row, bool value)
+    {
+        _snackbar.Add($"{row.Description} {(value ? "added to" : "removed from")} favorites", Severity.Info);
+        StateHasChanged();
+    }
+
+    private record PackageDescription
+    {
+        public string PackageId { get; init; } = null!;
+        public string Description { get; init; } = null!;
+        public bool IsFavorite { get; set; } = false;
+    }
+}

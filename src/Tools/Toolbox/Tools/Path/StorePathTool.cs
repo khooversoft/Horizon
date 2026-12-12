@@ -42,33 +42,19 @@ public static class StorePathTool
         return true;
     }
 
-    public static string ToFolderSearch(string? path, bool recursive = false)
-    {
-        if (path.IsEmpty()) return recursive ? "**" : "*";
-
-        string newPath = recursive switch
-        {
-            false => GetRootPath(path) + "/*",
-            true => GetRootPath(path) + "/**",
-        };
-
-        if (newPath.Length > 1 && newPath.StartsWith('/')) newPath = newPath[1..];
-        return newPath;
-    }
-
     /// <summary>
     /// If no wildcard is present, appends a recursive wildcard to the path.
     /// If a wildcard pattern is already present, returns the path unchanged.
     /// If the path ends with a redundant recursive file pattern, normalizes it to the recursive folder pattern.
     /// 
-    /// "file" => "file/**"
-    /// "file/**" => "file/**"
-    /// "file.json" => "file.json/**"
+    /// "file" => "file/**/*"
+    /// "file/**" => "file/**/*"
     /// "file.*" => "file.*"
     /// "file/*" => "file/*"
     /// "file/*/*.json" => "file/*/*.json"
     /// "file/**/*.json" => "file/**/*.json"
-    /// "file/**/*.*" => "file/**"
+    /// "file/**/*.*" => "file/**/*"
+    /// "file/**/*.json" => "file/**/*.json"
     /// 
     /// </summary>
     /// <param name="path"></param>
@@ -80,36 +66,39 @@ public static class StorePathTool
         return path switch
         {
             "**" => path,
-            string value when value.EndsWith("/**/*.*") => value[..^4],
-            string value when value.EndsWith("/**/*") => value[..^2],
+            string value when value.EndsWith("/**/*.*") => value[..^2],
+            string value when value.EndsWith("/**") => value + "/*",
             string value when value.Contains('*') => value,
-            _ => path + "/**",
+            _ => path + "/**/*",
         };
     }
 
     /// <summary>
-    /// Gets the normalized root path for a store path and appends any additional path segments.
+    /// Builds a normalized path from the provided segments and returns the root portion before the first wildcard
+    /// segment.
     /// </summary>
-    /// <param name="path">
-    /// The source path. Wildcard suffixes such as <c>/*</c> and <c>/**</c> are removed before the root path is built.
-    /// </param>
-    /// <param name="additionalPaths">
-    /// Optional additional path values to append. Each value can contain one or more <c>/</c>-delimited segments.
-    /// </param>
-    /// <returns>
-    /// A lower-case path composed from the root portion of <paramref name="path"/> and the appended path segments.
-    /// </returns>
+    /// <remarks>Input segments are split on `/`, empty segments are removed, and the result is rejoined with
+    /// `/` before wildcard evaluation.</remarks>
+    /// <param name="path">The primary path segment. Cannot be null or empty.</param>
+    /// <param name="additionalPaths">Additional path segments to append to the primary path.</param>
+    /// <returns>The combined path when no wildcard is present; otherwise, the path up to the directory immediately preceding the
+    /// first `*` wildcard. Returns an empty string when the wildcard appears before any directory separator.</returns>
     public static string GetRootPath(string path, params string[] additionalPaths)
     {
-        path.NotEmpty();
-        int idx = path.IndexOf('*');
+        var fullPath = path.NotEmpty().ToEnumerable()
+            .Concat(additionalPaths)
+            .SelectMany(x => x.Split('/', StringSplitOptions.RemoveEmptyEntries))
+            .Join('/');
+
+        int idx = fullPath.IndexOf('*');
 
         var rootPath = idx switch
         {
-            -1 => path,
-            int v => path[..v].Func(x =>
+            -1 => fullPath,
+            int v => fullPath[..v].Func(x =>
             {
                 int lastSlashIdx = x.LastIndexOf('/');
+
                 return lastSlashIdx switch
                 {
                     -1 => string.Empty,
@@ -119,14 +108,7 @@ public static class StorePathTool
             })
         };
 
-        var addParts = additionalPaths.SelectMany(x => x.Split('/', StringSplitOptions.RemoveEmptyEntries));
-
-        var fullPath = rootPath
-            .Split('/', StringSplitOptions.RemoveEmptyEntries)
-            .Concat(addParts)
-            .Join('/');
-
-        return fullPath.ToLowerInvariant();
+        return rootPath;
     }
 
     /// <summary>
@@ -150,28 +132,10 @@ public static class StorePathTool
         };
     }
 
-    public static string GetFileExtension(string path)
+    public static string ToSafePath(string path, bool wildCard = false, bool preserveCase = false)
     {
         path.NotEmpty();
-
-        var span = path.AsSpan().TrimEnd('/');
-        if (span.IsEmpty) return string.Empty;
-
-        int lastSlash = span.LastIndexOf('/');
-        int lastDot = span.LastIndexOf('.');
-
-        return lastDot switch
-        {
-            -1 => string.Empty,
-            _ when lastDot < lastSlash => string.Empty,
-            _ => span[lastDot..].ToString(),
-        };
-    }
-
-    public static string ToSafePath(string path, bool wildCard = false)
-    {
-        path.NotEmpty();
-        if (path.Contains("//", StringComparison.Ordinal)) throw new ArgumentException("Path cannot contain consecutive '/' characters.");
+        path.Contains("//", StringComparison.Ordinal).BeFalse("Path cannot contain consecutive '/' characters.");
 
         Span<char> safeChars = stackalloc char[path.Length];
         ReadOnlySpan<char> readPath = path.AsSpan();
@@ -185,7 +149,7 @@ public static class StorePathTool
             safeChars[toIndex] = c switch
             {
                 >= 'a' and <= 'z' => c,
-                >= 'A' and <= 'Z' => char.ToLowerInvariant(c),
+                >= 'A' and <= 'Z' => preserveCase ? c : char.ToLowerInvariant(c),
                 >= '0' and <= '9' => c,
                 '-' or '_' or '/' or '@' or '.' => c,
                 '*' when wildCard => c,
@@ -198,5 +162,18 @@ public static class StorePathTool
         if (toIndex > 0 && safeChars[toIndex - 1] == '/') toIndex--;
 
         return new string(safeChars[..toIndex]);
+    }
+
+    /// <summary>
+    /// Determines whether a path contains a recursive wildcard '*' or '?'
+    /// </summary>
+    /// <param name="path"></param>
+    /// <returns>true if contains '*' or '?'</returns>
+    public static bool IsPathRecursive(string? path)
+    {
+        if (path is null) return false;
+
+        var span = path.AsSpan();
+        return span.ContainsAny('*', '?');
     }
 }

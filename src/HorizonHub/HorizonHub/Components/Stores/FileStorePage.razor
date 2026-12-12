@@ -1,0 +1,68 @@
+﻿@page "/files/{storeType?}"
+
+@inject IServiceProvider _serviceProvider;
+@inject NavigationManager _nav;
+
+<PageFrame>
+    <HeaderContent>
+        <MudStack Spacing="2" Justify="Justify.Center">
+            <MudText Typo="Typo.h4">Files</MudText>
+            <MudText Typo="Typo.caption">Manage all personal and shared files</MudText>
+        </MudStack>
+    </HeaderContent>
+
+    <LeftContent>
+        <MudStack>
+
+            <ToolPageMenu>
+                <ToolPageMenuItem Icon="@Icons.Material.Outlined.Image" Href="@("/files/images")" Text="Images" />
+            </ToolPageMenu>
+        </MudStack>
+    </LeftContent>
+
+    <ChildContent>
+        @if (!_initialized)
+        {
+            <MudProgressLinear Color="Color.Primary" Indeterminate="true" Rounded="true" Size="Size.Medium" Value="100" Style="margin:20px" />
+        }
+        else
+        {
+            <CascadingValue Value="@_fileStoreContext">
+                <FileExplorer />
+            </CascadingValue>
+        }
+    </ChildContent>
+</PageFrame>
+
+@code {
+    [Parameter] public string? StoreType { get; set; }
+    [Parameter, SupplyParameterFromQuery] public string returnUrl { get; set; } = null!;
+
+    private bool _initialized = false;
+    private string _storeName = null!;
+    private FileStoreContext? _fileStoreContext;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (StoreType.IsEmpty())
+        {
+            _nav.NavigateTo($"/files/images", replace: true);
+            return;
+        }
+
+        (_storeName, string friendlyName) = StoreType switch
+        {
+            "images" => (StoreConfig.ImageStore, "Images"),
+
+            _ => throw new InvalidOperationException($"Unknown store type: {StoreType}")
+        };
+
+        _fileStoreContext = await _serviceProvider.CreateFileStoreContext(_storeName, friendlyName);
+        _initialized = true;
+    }
+
+    private void OnSave() { }
+    private void OnDelete() { }
+    private void OnUndo() { }
+    private void OnCancel() { }
+}

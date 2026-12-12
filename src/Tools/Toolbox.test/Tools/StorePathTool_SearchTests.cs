@@ -5,31 +5,31 @@ namespace Toolbox.test.Tools;
 public class StorePathTool_SearchTests
 {
     [Fact]
-    public void ToFolderSearch_NonRecursive_AppendsSingleStar()
+    public void SafePath_BuildSearch_Folder_AppendsRecursivePattern()
     {
-        var result = StorePathTool.ToFolderSearch("folder/subfolder", recursive: false);
-        result.Be("folder/subfolder/*");
+        var result = new SafePath().SetFolder("Folder/SubFolder").BuildSearch();
+        result.Be("folder/subfolder/**/*");
     }
 
     [Fact]
-    public void ToFolderSearch_Recursive_AppendsDoubleStar()
+    public void SafePath_BuildSearch_FolderEndsWithDoubleStar_NormalizesToRecursivePattern()
     {
-        var result = StorePathTool.ToFolderSearch("folder/subfolder", recursive: true);
-        result.Be("folder/subfolder/**");
+        var result = new SafePath().SetFolder("folder/subfolder/**").BuildSearch();
+        result.Be("folder/subfolder/**/*");
     }
 
     [Fact]
-    public void ToFolderSearch_PathWithWildcard_UsesRootPath()
+    public void SafePath_BuildSearch_FolderWithWildcard_ReturnsUnchanged()
     {
-        var result = StorePathTool.ToFolderSearch("folder/*.json", recursive: false);
-        result.Be("folder/*");
+        var result = new SafePath().SetFolder("folder/*.json").BuildSearch();
+        result.Be("folder/*.json");
     }
 
     [Fact]
-    public void ToFolderSearch_PathWithWildcard_Recursive_UsesRootPath()
+    public void SafePath_BuildSearch_WithBasePath_RemovesBasePath()
     {
-        var result = StorePathTool.ToFolderSearch("folder/**/*.json", recursive: true);
-        result.Be("folder/**");
+        var result = new SafePath().SetBasePath("base").SetFolder("folder/**/*.json").BuildSearch();
+        result.Be("folder/**/*.json");
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public class StorePathTool_SearchTests
     public void AddRecursiveSafe_PathEndsWithDoubleStar_ReturnsUnchanged()
     {
         var result = StorePathTool.AddRecursiveSafe("folder/**");
-        result.Be("folder/**");
+        result.Be("folder/**/*");
     }
 
     [Fact]
@@ -64,14 +64,14 @@ public class StorePathTool_SearchTests
     public void AddRecursiveSafe_RegularPath_AppendsDoubleStar()
     {
         var result = StorePathTool.AddRecursiveSafe("folder/subfolder");
-        result.Be("folder/subfolder/**");
+        result.Be("folder/subfolder/**/*");
     }
 
     [Fact]
     public void AddRecursiveSafe_SingleFolder_AppendsDoubleStar()
     {
         var result = StorePathTool.AddRecursiveSafe("folder");
-        result.Be("folder/**");
+        result.Be("folder/**/*");
     }
 
     [Fact]
@@ -99,6 +99,6 @@ public class StorePathTool_SearchTests
     public void AddRecursiveSafe_RecursiveAllFilesPattern_NormalizesToRecursiveFolder()
     {
         var result = StorePathTool.AddRecursiveSafe("file/**/*.*");
-        result.Be("file/**");
+        result.Be("file/**/*");
     }
 }

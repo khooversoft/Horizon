@@ -1,0 +1,32 @@
+﻿@page "/under-construction"
+
+<div style="min-height:70vh; display:flex; align-items:center; justify-content:center; padding:32px;">
+    <MudPaper Elevation="0" Square="false" Style="max-width:720px; width:100%; padding:48px; text-align:center; background:linear-gradient(135deg, rgba(25, 118, 210, .08), rgba(76, 175, 80, .10)); border:1px solid rgba(25, 118, 210, .14);">
+        <MudStack Spacing="4" AlignItems="AlignItems.Center">
+            <MudAvatar Size="Size.Large" Color="Color.Primary" Variant="Variant.Filled" Style="width:96px; height:96px;">
+                <MudIcon Icon="@Icons.Material.Outlined.Construction" Size="Size.Large" />
+            </MudAvatar>
+
+            <MudStack Spacing="1" AlignItems="AlignItems.Center">
+                <MudText Typo="Typo.h3" Color="Color.Primary">Under Construction</MudText>
+                <MudText Typo="Typo.h6" Color="Color.Secondary">This feature is getting built.</MudText>
+            </MudStack>
+
+            <MudText Typo="Typo.body1" Style="max-width:520px; color:var(--mud-palette-text-secondary);">
+                The page you selected is not implemented yet. Check back soon for updates, reports, and workflow tools.
+            </MudText>
+
+            <MudDivider Style="width:100%;" />
+
+            <MudStack Row="true" Spacing="2" Justify="Justify.Center">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Home" Href="/">
+                    Go Home
+                </MudButton>
+            </MudStack>
+        </MudStack>
+    </MudPaper>
+</div>
+
+@code {
+    [Inject] private NavigationManager Navigation { get; set; } = null!;
+}

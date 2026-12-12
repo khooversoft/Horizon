@@ -17,7 +17,8 @@
 
     <ItemGroup>
         <PackageReference Include="Azure.Identity" Version="1.21.0" />
-        <PackageReference Include="MudBlazor" Version="9.12.0" />
+        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+        <PackageReference Include="MudBlazor" Version="9.15.0" />
         <PackageReference Include="MudBlazor.FontIcons.MaterialSymbols" Version="1.5.0" />
         <PackageReference Include="MudBlazor.Markdown" Version="9.12.0" />
     </ItemGroup>

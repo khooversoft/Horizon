@@ -130,7 +130,7 @@ public class FileStoreCacheTests
         services.AddSingleton(_option);
         using var provider = services.BuildServiceProvider();
         var builder = new FileStoreBuilder().UseRoot(_ => inner).WithCache();
-        using var subject = (FileStoreCache)builder.Build(provider, "test");
+        using var subject = (FileStoreCache)builder.Build(provider);
         (await inner.Add("file.txt", "original".ToDataETag())).BeOk();
 
         (await subject.Get("file.txt")).BeOk();

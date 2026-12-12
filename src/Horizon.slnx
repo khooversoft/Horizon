@@ -1,0 +1,25 @@
+<Solution>
+  <Folder Name="/CivillyInsance/">
+    <Project Path="CivillyInsane/CivillyInsane.sdk.test/CivillyInsane.sdk.test.csproj" />
+    <Project Path="CivillyInsane/CivillyInsane.sdk/CivillyInsane.sdk.csproj" />
+    <Project Path="CivillyInsane/CivillyInsaneWeb/CivillyInsaneWeb.csproj" />
+  </Folder>
+  <Folder Name="/Contract/">
+    <Project Path="Contract/ContractCore.db/ContractCore.db.sqlproj" Id="f9144058-bf09-48f0-9516-5484946ab202">
+      <Build />
+      <Deploy />
+    </Project>
+    <Project Path="Contract/ContractCore.sdk.test/ContractCore.sdk.test.csproj" />
+    <Project Path="Contract/ContractCore.sdk/ContractCore.sdk.csproj" />
+  </Folder>
+  <Folder Name="/HorizonHub/">
+    <Project Path="HorizonHub/ContractCoreFeature/ContractCoreFeature.csproj" Id="adfd55f4-e1b7-4adc-a64f-de8a52e720b3" />
+    <Project Path="HorizonHub/HorizonHub/HorizonHub.csproj" Id="b3398aab-29cc-47d2-bc18-a8b5c2c11418" />
+    <Project Path="HorizonHub/HorizonHubSdk/HorizonHubSdk.csproj" Id="7eb9d0e8-68ba-4bf0-a20c-5f4fe656970e" />
+  </Folder>
+  <Folder Name="/Tools/">
+    <Project Path="Tools/Toolbox.Razor/Toolbox.Razor.csproj" />
+    <Project Path="Tools/Toolbox.test/Toolbox.test.csproj" />
+    <Project Path="Tools/Toolbox/Toolbox.csproj" />
+  </Folder>
+</Solution>

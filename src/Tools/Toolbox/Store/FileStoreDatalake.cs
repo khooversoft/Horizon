@@ -5,7 +5,7 @@ using Toolbox.Types;
 
 namespace Toolbox.Store;
 
-public class FileStoreDatalake : IFileStore
+public class FileStoreDatalake : IFileStoreProvider
 {
     private readonly DatalakeStore _datalakeStore;
 

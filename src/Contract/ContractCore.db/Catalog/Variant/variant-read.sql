@@ -1,0 +1,20 @@
+CREATE VIEW [AppDbo].[variant-read]
+AS
+SELECT  t.[VariantId]
+        ,t.[ProductId]
+        ,p.[ProductKey]
+        ,p.[Name] AS [ProductName]
+        ,t.[VariantKey]
+        ,t.[Sku]
+        ,t.[Size]
+        ,t.[Color]
+        ,t.[PriceCents]
+        ,COALESCE(t.[PriceCents], p.[BasePriceCents]) AS [EffectivePriceCents]
+        ,p.[CurrencyCode]
+        ,t.[StockQty]
+        ,t.[Status]
+        ,t.[CreatedUtc]
+        ,t.[ModifiedUtc]
+        ,t.[JsonData]
+FROM    [AppDbo].[Variant] t
+JOIN    [AppDbo].[Product] p ON p.[ProductId] = t.[ProductId];

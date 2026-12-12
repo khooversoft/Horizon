@@ -1,0 +1,30 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+      <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+      <UserSecretsId>horizon-web-secrets</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
+    <PackageReference Include="Microsoft.Identity.Web.UI" Version="4.19.0" />
+    <PackageReference Include="MudBlazor" Version="9.15.0" />
+    <PackageReference Include="MudBlazor.FontIcons.MaterialSymbols" Version="1.5.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Contract\ContractCore.sdk\ContractCore.sdk.csproj" />
+    <ProjectReference Include="..\..\Tools\Toolbox.Razor\Toolbox.Razor.csproj" />
+    <ProjectReference Include="..\..\Tools\Toolbox\Toolbox.csproj" />
+    <ProjectReference Include="..\ContractCoreFeature\ContractCoreFeature.csproj" />
+    <ProjectReference Include="..\HorizonHubSdk\HorizonHubSdk.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Components\Product\" />
+  </ItemGroup>
+
+</Project>

@@ -1,16 +1,18 @@
 <Solution>
+  <Folder Name="/Contract/">
+    <Project Path="../Contract/ContractCore.db/ContractCore.db.sqlproj">
+      <Build />
+      <Deploy />
+    </Project>
+    <Project Path="../Contract/ContractCore.sdk.test/ContractCore.sdk.test.csproj" />
+    <Project Path="../Contract/ContractCore.sdk/ContractCore.sdk.csproj" />
+  </Folder>
   <Folder Name="/Tools/">
     <Project Path="../Tools/Toolbox.Razor/Toolbox.Razor.csproj" />
     <Project Path="../Tools/Toolbox.test/Toolbox.test.csproj" />
     <Project Path="../Tools/Toolbox/Toolbox.csproj" />
   </Folder>
   <Project Path="CivillyInsane.sdk.test/CivillyInsane.sdk.test.csproj" />
-  <Project Path="CivillyInsane.sdk/CivillyInsane.sdk.csproj" Id="518f3be7-6cf3-4618-9006-74148a15fa87" />
+  <Project Path="CivillyInsane.sdk/CivillyInsane.sdk.csproj" />
   <Project Path="CivillyInsaneWeb/CivillyInsaneWeb.csproj" />
-  <Project Path="ContractCore.db/ContractCore.db.sqlproj" Id="f9144058-bf09-48f0-9516-5484946ab202">
-    <Build />
-    <Deploy />
-  </Project>
-  <Project Path="ContractCore.sdk.test/ContractCore.sdk.test.csproj" Id="2d1f1269-847c-49fc-b8e3-cf3f40c0db22" />
-  <Project Path="ContractCore.sdk/ContractCore.sdk.csproj" Id="542eda1c-3a42-4718-a1d4-71899aa5ebf3" />
 </Solution>

@@ -9,7 +9,7 @@ public class StorePathTool_RootPathTests
     public void GetRootPath_PathWithoutWildcard_ReturnsLowercasePath()
     {
         var result = StorePathTool.GetRootPath("Folder/SubFolder");
-        result.Be("folder/subfolder");
+        result.Be("Folder/SubFolder");
     }
 
     [Fact]

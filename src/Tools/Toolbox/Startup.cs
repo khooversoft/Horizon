@@ -25,8 +25,29 @@ public static class Startup
         datalakeOption.NotNull();
         datalakeOption.Validate().ThrowOnError("Invalid DatalakeOption");
 
-        services.TryAddSingleton(datalakeOption);
-        services.TryAddSingleton<DatalakeStore>();
+        services.AddSingleton(datalakeOption);
+        services.AddSingleton<DatalakeStore>();
+
+        return services;
+    }
+
+    public static IServiceCollection AddDatalakeFileStore(this IServiceCollection services, string storeName, DatalakeOption datalakeOption)
+    {
+        services.NotNull();
+        storeName.NotEmpty();
+        datalakeOption.NotNull().Validate().ThrowOnError();
+
+        services.AddKeyedSingleton(storeName, datalakeOption);
+
+        // Factory registrations let the key flow to dependencies; the container still tracks and disposes the instances returned.
+        services.AddKeyedSingleton<DatalakeStore>(storeName, (sp, key) =>
+            ActivatorUtilities.CreateInstance<DatalakeStore>(sp, sp.GetRequiredKeyedService<DatalakeOption>(key)));
+
+        services.AddKeyedSingleton<IFileStoreProvider>(storeName, (sp, key) =>
+            ActivatorUtilities.CreateInstance<FileStoreDatalake>(sp, sp.GetRequiredKeyedService<DatalakeStore>(key)));
+
+        // Default IFileStore is the raw provider; AddFileStore replaces it with a composed pipeline.
+        services.TryAddKeyedSingleton<IFileStore>(storeName, (sp, key) => sp.GetRequiredKeyedService<IFileStoreProvider>(key));
 
         return services;
     }
@@ -37,11 +58,13 @@ public static class Startup
         storeName.NotEmpty();
         factory.NotNull();
 
+        services.RemoveAllKeyed<IFileStore>(storeName);
         services.AddKeyedSingleton<IFileStore>(storeName, (service, _) =>
         {
-            var builder = new FileStoreBuilder();
+            // Root is the keyed IFileStoreProvider; the factory may add layers or override the root.
+            var builder = new FileStoreBuilder(storeName).UseCurrent();
             factory(builder);
-            return builder.Build(service, storeName);
+            return builder.Build(service);
         });
 
         return services;
@@ -49,7 +72,31 @@ public static class Startup
 
     public static IServiceCollection AddInMemoryStore(this IServiceCollection services)
     {
-        services.AddSingleton<IFileStore, InMemoryFileStore>();
+        services.TryAddSingleton<InMemoryFileStore>();
+        services.AddSingleton<IFileStoreProvider>(sp => sp.GetRequiredService<InMemoryFileStore>());
+        services.AddSingleton<IFileStore>(sp => sp.GetRequiredService<InMemoryFileStore>());
         return services;
+    }
+
+    public static IServiceCollection AddInMemoryFileStore(this IServiceCollection services, string storeName)
+    {
+        services.NotNull();
+        storeName.NotEmpty();
+
+        services.AddKeyedSingleton<IFileStoreProvider>(storeName, (sp, _) =>
+            new InMemoryFileStore(ActivatorUtilities.CreateInstance<MemoryStore>(sp)));
+
+        // Default IFileStore is the raw provider; AddFileStore replaces it with a composed pipeline.
+        services.TryAddKeyedSingleton<IFileStore>(storeName, (sp, key) => sp.GetRequiredKeyedService<IFileStoreProvider>(key));
+
+        return services;
+    }
+
+    public static IFileStore GetStore(this IServiceProvider services, string storeName)
+    {
+        var store = services.GetKeyedService<IFileStore>(storeName);
+        if (store is null) throw new InvalidOperationException($"File store '{storeName}' not found.");
+
+        return store;
     }
 }

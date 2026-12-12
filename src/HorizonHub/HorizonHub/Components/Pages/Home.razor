@@ -1,0 +1,33 @@
+﻿@page "/"
+
+<PageTitle>Home</PageTitle>
+
+<div style="padding: 16px 32px 32px 32px;">
+    <MudStack Spacing="4" Style="margin: 20px">
+        <MudText Typo="Typo.h4">Welcome to GFS Hub</MudText>
+        <MudText Typo="Typo.caption">Execute eliminations, park and post GL documents, and manage your financial tasks through guided, organized processes.</MudText>
+
+        <MudStack Row="true" Spacing="5" Wrap="Wrap.Wrap">
+            <ToolButtonCard Icon="@MaterialSymbols.Outlined.Inventory" Title="Products" Href="/under-construction" />
+            <ToolButtonCard Icon="@Icons.Material.Outlined.PointOfSale" Title="Orders" Href="/under-construction" />
+            <ToolButtonCard Icon="@Icons.Material.Outlined.People" Title="Customers" Href="/under-construction" />
+            <ToolButtonCard Icon="@Icons.Material.Outlined.Folder" Title="Files" Href="/under-construction" />
+        </MudStack>
+
+        <MudDivider />
+
+        <MudText Typo="Typo.h4">Quick Access</MudText>
+
+        <MudStack Row="true">
+            <MudTabs Elevation="2" Rounded="true" TabPanelsClass="pa-6" Style="width: 100%;">
+                <MudTabPanel Text="Recent Items" Icon="@MaterialSymbols.Outlined.MotionPlay">
+                    <MudText>Content Two</MudText>
+                </MudTabPanel>
+                <MudTabPanel Text="Favorites" Icon="@Icons.Material.Outlined.Schedule">
+                    <MudText>Content One</MudText>
+                </MudTabPanel>
+            </MudTabs>
+        </MudStack>
+
+    </MudStack>
+</div>

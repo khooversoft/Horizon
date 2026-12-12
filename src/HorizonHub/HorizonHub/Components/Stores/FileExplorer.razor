@@ -1,0 +1,111 @@
+﻿@inject ISnackbar _snackbar;
+
+<MudStack Spacing="2">
+    <ProgressStatus Show="@(!_initialized)" />
+
+    <PathNavigation Path="@Context.Path" OnClick="@OnPathChanged" StoreName="@Context.StoreFriendlyName" />
+
+    <Toolbar>
+        <ToolbarButton Variant="ToolbarVariant.Delete" OnClick="@OnDelete" Disabled="@(_selectedItems.Count == 0)" />
+        <ToolbarButton Variant="ToolbarVariant.Upload" OnClick="@OnUploadOpen" />
+        <ToolbarButton Variant="ToolbarVariant.Download" OnClick="@OnDownload" Disabled="@(_selectedItems.Count == 0)" />
+        <ToolbarButton Variant="ToolbarVariant.NewFolder" OnClick="@(() => _askNewFolder = true)" />
+        <ToolbarButton Variant="ToolbarVariant.Refresh" OnClick="@OnRefresh" />
+        <ToolbarButton Variant="ToolbarVariant.OpenInBrowser" OnClick="@OpenInBrowser" Disabled="@DisableOpenInBrowser()" />
+        <ToolbarButton Variant="ToolbarVariant.List" OnClick="@OnProperties" Disabled="@(_selectedItems.Count != 1)" />
+        <ToolbarSpacer />
+        <ToolbarSwitch Label="Select" @bind-Value="_multiSelect" />
+        <ToolbarSearch OnClick="@OnSearch" />
+    </Toolbar>
+
+    <FileExplorerList Elements="@_elements"
+                      OnPathChanged="@OnPathChanged"
+                      MultiSelect="@_multiSelect"
+                      OnSelectedItemsChanged="@OnSelectedItemsChanged" />
+</MudStack>
+
+<UploadFile Open="@_showUpload" Description="Upload file to current folder" OnClose="@OnUploadClose" BasePath="@Context.Path" FileStore="@Context.FileStore" />
+<CreateFolderDrawer Show="@_askNewFolder" Context="@Context" OnClose="@(() => _askNewFolder = false)" OnFolderCreated="@OnRefresh" />
+
+@code {
+    [CascadingParameter] public FileStoreContext Context { get; set; } = null!;
+
+    private bool _initialized;
+    private bool _multiSelect;
+    private bool _askNewFolder;
+    private bool _showUpload;
+    private int _loadVersion;
+    private IReadOnlyList<StorePathDetail> _elements = Array.Empty<StorePathDetail>();
+    private HashSet<StorePathDetail> _selectedItems = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        int version = ++_loadVersion;
+
+        string search = new SafePath().SetPath(Context.Path).BuildSearch();
+        var elements = await Context.FileStore.Search(search, includeFolder: true);
+
+        if (version != _loadVersion) return;
+
+        _elements = elements;
+        _selectedItems = new();
+
+        _initialized = true;
+        StateHasChanged();
+    }
+
+    private async Task OnPathChanged(string? path)
+    {
+        if (path == Context.Path) return;
+
+        Context.Path = path;
+
+        await Load();
+    }
+
+    private void OnSearch() { }
+    private void OnDownload() { }
+    private bool DisableOpenInBrowser() => true;
+    private void OpenInBrowser() { }
+    private void OnProperties() { }
+
+    private void OnUploadOpen() => _showUpload = true;
+
+    private async Task OnUploadClose()
+    {
+        _showUpload = false;
+        await Load();
+    }
+
+    private void OnSelectedItemsChanged(HashSet<StorePathDetail> selectedItems) => _selectedItems = selectedItems.NotNull();
+
+    private async Task OnDelete()
+    {
+        foreach (var item in _selectedItems)
+        {
+            var result = await Context.FileStore.Delete(item.Path);
+
+            if (result.IsOk())
+                _snackbar.Add($"Deleted file {item.Path}", Severity.Success);
+            else
+                _snackbar.Add($"Failed to delete file {item.Path}, error={result.Error}", Severity.Error);
+        }
+
+        await Load();
+    }
+
+    private async Task OnRefresh()
+    {
+        _askNewFolder = false;
+        _showUpload = false;
+        // _showDeleteQuestion = false;
+        // _showFileProperty = false;
+
+        await Load();
+    }
+}

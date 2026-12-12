@@ -6,7 +6,7 @@ using Toolbox.Types;
 
 namespace Toolbox.Store;
 
-public class InMemoryFileStore : IFileStore
+public class InMemoryFileStore : IFileStoreProvider
 {
     private readonly MemoryStore _memoryStore;
 

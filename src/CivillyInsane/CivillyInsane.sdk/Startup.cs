@@ -20,7 +20,7 @@ public static class Startup
         services.TryAddSingleton<ImageApiService>();
         services.TryAddSingleton<ShoppingCartService>();
 
-        services.AddFileStore(StoreConfig.ProductStoreName, s => s.UseDatalake().WithCache().WithNamespace(StoreConfig.ProductStoreName));
+        services.AddFileStore(StoreConfig.ProductStoreName, s => s.UseCurrent().WithCache().WithNamespace(StoreConfig.ProductStoreName));
 
         return services;
     }
