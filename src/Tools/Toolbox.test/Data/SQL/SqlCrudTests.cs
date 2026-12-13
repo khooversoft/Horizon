@@ -7,6 +7,7 @@ using Toolbox.Data;
 using Toolbox.Extensions;
 using Toolbox.test.Application;
 using Toolbox.Tools;
+using Toolbox.Types;
 
 namespace Toolbox.Test.Data.SQL;
 
@@ -67,7 +68,8 @@ public class SqlCrudTests
 
         var result = await sqlClient.Query()
             .SetCommand(cmd, CommandType.Text)
-            .Execute<TestDbObject>();
+            .Execute<TestDbObject>()
+            .Return();
 
         result.Count.Be(2);
         result.ForEach(x => x.NotNull().name.IsNotEmpty().BeTrue());

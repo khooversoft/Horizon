@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
 using Toolbox.Tools;
 using Toolbox.Types;
 
@@ -9,7 +10,7 @@ public record OrderRecord
     public long? OrderId { get; set; }
     public long? CustomerId { get; set; }
     public string Email { get; set; } = null!;
-    public string Status { get; set; } = OrderStatus.Pending;
+    public OrderStatus Status { get; set; } = OrderStatus.Pending;
     public string CurrencyCode { get; set; } = "USD";
     public int SubtotalCents { get; set; }
     public int ShippingCents { get; set; }
@@ -56,16 +57,16 @@ public record OrderItemRecord
     public string? JsonData { get; set; }
 }
 
-public static class OrderStatus
+[JsonConverter(typeof(JsonStringEnumConverter<OrderStatus>))]
+public enum OrderStatus
 {
-    public const string Pending = "pending";
-    public const string Paid = "paid";
-    public const string PartiallyShipped = "partially_shipped";
-    public const string Shipped = "shipped";
-    public const string Delivered = "delivered";
-    public const string Cancelled = "cancelled";
-    public const string Refunded = "refunded";
-    public static IReadOnlyList<string> All { get; } = [Pending, Paid, PartiallyShipped, Shipped, Delivered, Cancelled, Refunded];
+    Pending,
+    Paid,
+    PartiallyShipped,
+    Shipped,
+    Delivered,
+    Cancelled,
+    Refunded,
 }
 
 public static class OrderRecordExtensions

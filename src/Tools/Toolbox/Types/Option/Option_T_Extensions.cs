@@ -54,4 +54,17 @@ public static class Option_T_Extensions
 
     public static Option ToOptionStatus(this bool subject, StatusCode falseStatusCode = StatusCode.BadRequest, string? error = null) =>
         new Option(subject ? StatusCode.OK : falseStatusCode, subject ? null : error);
+
+    public static Option<T> ToSingle<T>(this IReadOnlyList<T> result) => result switch
+    {
+        { Count: 0 } => StatusCode.NotFound,
+        { Count: 1 } => result[0],
+        _ => StatusCode.Conflict,
+    };
+
+    public static Option<T> ToSingle<T>(this Option<IReadOnlyList<T>> result) => result.IsError()
+        ? new Option<T>(result.StatusCode, result.Error)
+        : result.Return().ToSingle();
+
+    public static Option<IReadOnlyList<T>> ToListOption<T>(this IReadOnlyList<T> result) => new Option<IReadOnlyList<T>>(result);
 }

@@ -10,26 +10,24 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF @CustomerId IS NULL
-    BEGIN
-        INSERT INTO [AppDbo].[Customer] ([Email], [FirstName], [LastName], [Phone], [JsonData])
-        VALUES (@Email, @FirstName, @LastName, @Phone, @JsonData);
+    DECLARE @Result TABLE (CustomerId bigint);
 
-        SET @CustomerId = SCOPE_IDENTITY();
-    END
-    ELSE
-    BEGIN
-        UPDATE  [AppDbo].[Customer]
-        SET     [Email] = @Email
-                ,[FirstName] = @FirstName
-                ,[LastName] = @LastName
-                ,[Phone] = @Phone
-                ,[JsonData] = @JsonData
-                ,[ModifiedUtc] = SYSUTCDATETIME()
-        WHERE   [CustomerId] = @CustomerId;
+    MERGE [AppDbo].[Customer] WITH (HOLDLOCK) AS t
+    USING (SELECT @CustomerId AS [CustomerId]) AS s
+        ON t.[CustomerId] = s.[CustomerId]
+    WHEN MATCHED THEN
+        UPDATE SET  [Email] = @Email
+                    ,[FirstName] = @FirstName
+                    ,[LastName] = @LastName
+                    ,[Phone] = @Phone
+                    ,[JsonData] = @JsonData
+                    ,[ModifiedUtc] = SYSUTCDATETIME()
+    WHEN NOT MATCHED BY TARGET AND @CustomerId IS NULL THEN
+        INSERT ([Email], [FirstName], [LastName], [Phone], [JsonData])
+        VALUES (@Email, @FirstName, @LastName, @Phone, @JsonData)
 
-        IF @@ROWCOUNT = 0 THROW 51001, 'not-found: customer', 1;
-    END;
+    OUTPUT inserted.CustomerId INTO @Result;
 
-    EXEC [App].[customer-get] @CustomerId = @CustomerId;
+    -- Return new IDs
+    SELECT CustomerId AS 'Id' FROM @Result;
 END;

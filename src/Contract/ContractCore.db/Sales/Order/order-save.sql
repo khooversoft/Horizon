@@ -19,38 +19,36 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF @OrderId IS NULL
-    BEGIN
-        INSERT INTO [AppDbo].[Order] ([CustomerId], [Email], [CurrencyCode], [ShippingCents], [TaxCents], [DiscountCents],
+    DECLARE @Result TABLE (OrderId bigint);
+
+    -- Only pending orders can be updated
+    MERGE [AppDbo].[Order] WITH (HOLDLOCK) AS t
+    USING (SELECT @OrderId AS [OrderId]) AS s
+        ON t.[OrderId] = s.[OrderId]
+    WHEN MATCHED AND t.[Status] = 'Pending' THEN
+        UPDATE SET  [CustomerId] = @CustomerId
+                    ,[Email] = @Email
+                    ,[CurrencyCode] = @CurrencyCode
+                    ,[ShippingCents] = @ShippingCents
+                    ,[TaxCents] = @TaxCents
+                    ,[DiscountCents] = @DiscountCents
+                    ,[ShipName] = @ShipName
+                    ,[ShipLine1] = @ShipLine1
+                    ,[ShipLine2] = @ShipLine2
+                    ,[ShipCity] = @ShipCity
+                    ,[ShipRegion] = @ShipRegion
+                    ,[ShipPostalCode] = @ShipPostalCode
+                    ,[ShipCountryCode] = @ShipCountryCode
+                    ,[JsonData] = @JsonData
+                    ,[ModifiedUtc] = SYSUTCDATETIME()
+    WHEN NOT MATCHED BY TARGET AND @OrderId IS NULL THEN
+        INSERT ([CustomerId], [Email], [CurrencyCode], [ShippingCents], [TaxCents], [DiscountCents],
             [ShipName], [ShipLine1], [ShipLine2], [ShipCity], [ShipRegion], [ShipPostalCode], [ShipCountryCode], [JsonData])
         VALUES (@CustomerId, @Email, @CurrencyCode, @ShippingCents, @TaxCents, @DiscountCents,
-            @ShipName, @ShipLine1, @ShipLine2, @ShipCity, @ShipRegion, @ShipPostalCode, @ShipCountryCode, @JsonData);
+            @ShipName, @ShipLine1, @ShipLine2, @ShipCity, @ShipRegion, @ShipPostalCode, @ShipCountryCode, @JsonData)
 
-        SET @OrderId = SCOPE_IDENTITY();
-    END
-    ELSE
-    BEGIN
-        UPDATE  [AppDbo].[Order]
-        SET     [CustomerId] = @CustomerId
-                ,[Email] = @Email
-                ,[CurrencyCode] = @CurrencyCode
-                ,[ShippingCents] = @ShippingCents
-                ,[TaxCents] = @TaxCents
-                ,[DiscountCents] = @DiscountCents
-                ,[ShipName] = @ShipName
-                ,[ShipLine1] = @ShipLine1
-                ,[ShipLine2] = @ShipLine2
-                ,[ShipCity] = @ShipCity
-                ,[ShipRegion] = @ShipRegion
-                ,[ShipPostalCode] = @ShipPostalCode
-                ,[ShipCountryCode] = @ShipCountryCode
-                ,[JsonData] = @JsonData
-                ,[ModifiedUtc] = SYSUTCDATETIME()
-        WHERE   [OrderId] = @OrderId
-          AND   [Status] = 'pending';
+    OUTPUT inserted.OrderId INTO @Result;
 
-        IF @@ROWCOUNT = 0 THROW 51001, 'not-found: pending order', 1;
-    END;
-
-    EXEC [App].[order-get] @OrderId = @OrderId;
+    -- Return new IDs
+    SELECT OrderId AS 'Id' FROM @Result;
 END;

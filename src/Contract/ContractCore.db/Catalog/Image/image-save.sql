@@ -10,26 +10,24 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF @ImageId IS NULL
-    BEGIN
-        INSERT INTO [AppDbo].[Image] ([ImageKey], [DatalakePath], [ContentType], [AltText], [JsonData])
-        VALUES (@ImageKey, @DatalakePath, @ContentType, @AltText, @JsonData);
+    DECLARE @Result TABLE (ImageId bigint);
 
-        SET @ImageId = SCOPE_IDENTITY();
-    END
-    ELSE
-    BEGIN
-        UPDATE  [AppDbo].[Image]
-        SET     [ImageKey] = @ImageKey
-                ,[DatalakePath] = @DatalakePath
-                ,[ContentType] = @ContentType
-                ,[AltText] = @AltText
-                ,[JsonData] = @JsonData
-                ,[ModifiedUtc] = SYSUTCDATETIME()
-        WHERE   [ImageId] = @ImageId;
+    MERGE [AppDbo].[Image] WITH (HOLDLOCK) AS t
+    USING (SELECT @ImageId AS [ImageId]) AS s
+        ON t.[ImageId] = s.[ImageId]
+    WHEN MATCHED THEN
+        UPDATE SET  [ImageKey] = @ImageKey
+                    ,[DatalakePath] = @DatalakePath
+                    ,[ContentType] = @ContentType
+                    ,[AltText] = @AltText
+                    ,[JsonData] = @JsonData
+                    ,[ModifiedUtc] = SYSUTCDATETIME()
+    WHEN NOT MATCHED BY TARGET AND @ImageId IS NULL THEN
+        INSERT ([ImageKey], [DatalakePath], [ContentType], [AltText], [JsonData])
+        VALUES (@ImageKey, @DatalakePath, @ContentType, @AltText, @JsonData)
 
-        IF @@ROWCOUNT = 0 THROW 51001, 'not-found: image', 1;
-    END;
+    OUTPUT inserted.ImageId INTO @Result;
 
-    EXEC [App].[image-get] @ImageId = @ImageId;
+    -- Return new IDs
+    SELECT ImageId AS 'Id' FROM @Result;
 END;

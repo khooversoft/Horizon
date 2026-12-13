@@ -12,28 +12,26 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF @PaymentId IS NULL
-    BEGIN
-        INSERT INTO [AppDbo].[Payment] ([OrderId], [Provider], [ProviderRef], [Status], [AmountCents], [CurrencyCode], [JsonData])
-        VALUES (@OrderId, @Provider, @ProviderRef, @Status, @AmountCents, @CurrencyCode, @JsonData);
+    DECLARE @Result TABLE (PaymentId bigint);
 
-        SET @PaymentId = SCOPE_IDENTITY();
-    END
-    ELSE
-    BEGIN
-        UPDATE  [AppDbo].[Payment]
-        SET     [Provider] = @Provider
-                ,[ProviderRef] = @ProviderRef
-                ,[Status] = @Status
-                ,[AmountCents] = @AmountCents
-                ,[CurrencyCode] = @CurrencyCode
-                ,[JsonData] = @JsonData
-                ,[ModifiedUtc] = SYSUTCDATETIME()
-        WHERE   [PaymentId] = @PaymentId
-          AND   [OrderId] = @OrderId;
+    -- An existing payment can only be updated under the order that owns it
+    MERGE [AppDbo].[Payment] WITH (HOLDLOCK) AS t
+    USING (SELECT @PaymentId AS [PaymentId], @OrderId AS [OrderId]) AS s
+        ON t.[PaymentId] = s.[PaymentId] AND t.[OrderId] = s.[OrderId]
+    WHEN MATCHED THEN
+        UPDATE SET  [Provider] = @Provider
+                    ,[ProviderRef] = @ProviderRef
+                    ,[Status] = @Status
+                    ,[AmountCents] = @AmountCents
+                    ,[CurrencyCode] = @CurrencyCode
+                    ,[JsonData] = @JsonData
+                    ,[ModifiedUtc] = SYSUTCDATETIME()
+    WHEN NOT MATCHED BY TARGET AND @PaymentId IS NULL THEN
+        INSERT ([OrderId], [Provider], [ProviderRef], [Status], [AmountCents], [CurrencyCode], [JsonData])
+        VALUES (@OrderId, @Provider, @ProviderRef, @Status, @AmountCents, @CurrencyCode, @JsonData)
 
-        IF @@ROWCOUNT = 0 THROW 51001, 'not-found: payment', 1;
-    END;
+    OUTPUT inserted.PaymentId INTO @Result;
 
-    EXEC [App].[payment-get] @PaymentId = @PaymentId;
+    -- Return new IDs
+    SELECT PaymentId AS 'Id' FROM @Result;
 END;

@@ -17,7 +17,7 @@ CREATE TABLE [AppDbo].[Variant]
     CONSTRAINT [CK_Variant_VariantKey] CHECK (LEN(TRIM([VariantKey])) > 0),
     CONSTRAINT [UQ_Variant_Sku] UNIQUE NONCLUSTERED ([Sku]),
     CONSTRAINT [UQ_Variant_Product_Size_Color] UNIQUE NONCLUSTERED ([ProductId], [Size], [Color]),
-    CONSTRAINT [FK_Variant_Product] FOREIGN KEY ([ProductId]) REFERENCES [AppDbo].[Product] ([ProductId]),
+    CONSTRAINT [FK_Variant_Product] FOREIGN KEY ([ProductId]) REFERENCES [AppDbo].[Product] ([ProductId]) ON DELETE CASCADE,
     CONSTRAINT [CK_Variant_Sku] CHECK (LEN(TRIM([Sku])) > 0),
     CONSTRAINT [CK_Variant_PriceCents] CHECK ([PriceCents] IS NULL OR [PriceCents] >= 0),
     CONSTRAINT [CK_Variant_StockQty] CHECK ([StockQty] >= 0),

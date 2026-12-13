@@ -46,7 +46,9 @@ public static class SqlDataReaderMapper
                     // Handle Enums and safe conversion
                     if (targetType.IsEnum)
                     {
-                        value = Enum.ToObject(targetType, value);
+                        value = value is string text
+                            ? Enum.Parse(targetType, text, ignoreCase: true)
+                            : Enum.ToObject(targetType, value);
                     }
                     else
                     {

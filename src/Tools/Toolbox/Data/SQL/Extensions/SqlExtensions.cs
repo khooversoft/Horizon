@@ -1,8 +1,10 @@
 ﻿// Copyright (c) KhooverSoft. All rights reserved.
 // Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
+using System.Globalization;
 using Microsoft.Data.SqlClient;
 using Toolbox.Tools;
+using Toolbox.Types;
 
 namespace Toolbox.Data;
 
@@ -17,9 +19,9 @@ public static class SqlExtensions
     /// <typeparam name="T">value type</typeparam>
     /// <param name="reader">SQL data reader</param>
     /// <param name="name">name of field</param>
-    /// <param name="optional">value is optional</param>
-    /// <returns>type or default of optional</returns>
-    public static T? Get<T>(this SqlDataReader reader, string name, bool optional = false)
+    /// <param name="optional">if true, a missing column returns NotFound instead of throwing</param>
+    /// <returns>converted value, or NotFound if the column is DBNull or (when optional) missing</returns>
+    public static Option<T> Get<T>(this SqlDataReader reader, string name, bool optional = false)
     {
         reader.NotNull();
         name.NotNull();
@@ -33,94 +35,62 @@ public static class SqlExtensions
         {
             if (optional)
             {
-                return default;
+                return StatusCode.NotFound;
             }
 
             throw new IndexOutOfRangeException($"{name} is not in the SqlDataReader", ex);
         }
 
-        if (reader.IsDBNull(ordinal))
-        {
-            return default(T);
-        }
-
-        object value = reader.GetValue(ordinal);
-
-        Type type = typeof(T);
-
-        if (type == typeof(string) || Nullable.GetUnderlyingType(type) != null)
-        {
-            return (T)value;
-        }
-
-        if (typeof(T) == typeof(Guid))
-        {
-            return (T)(object)Guid.Parse(value.ToString()!);
-        }
-
-        return (T)Convert.ChangeType(value, type);
+        return reader.Get<T>(ordinal);
     }
 
     /// <summary>
-    /// Parse column data in SQL reader to enum type.
+    /// Get value from SQL Data Reader by column ordinal
     /// </summary>
-    /// <typeparam name="T">enum type</typeparam>
-    /// <param name="reader">SQL reader</param>
-    /// <param name="name">column name</param>
-    /// <param name="optional">if true, the value is optional</param>
-    /// <returns>null or enum value</returns>
-    public static T? Parse<T>(this SqlDataReader reader, string name, bool optional = false)
+    /// <typeparam name="T">value type (supports nullable, enum, Guid, and IConvertible types)</typeparam>
+    /// <param name="reader">SQL data reader</param>
+    /// <param name="ordinal">zero-based column ordinal</param>
+    /// <returns>converted value, or NotFound if the column is DBNull</returns>
+    public static Option<T> Get<T>(this SqlDataReader reader, int ordinal)
     {
         reader.NotNull();
-        name.NotEmpty();
-
-        int ordinal;
-        try
-        {
-            ordinal = reader.GetOrdinal(name);
-        }
-        catch (IndexOutOfRangeException)
-        {
-            if (optional) { return default(T); }
-            throw;
-        }
 
         if (reader.IsDBNull(ordinal))
         {
-            return default(T);
+            return StatusCode.NotFound;
         }
 
-        string value = reader.GetString(ordinal);
-
-        Type type = typeof(T);
-        Type underType = Nullable.GetUnderlyingType(type).NotNull();
-
-        return (T)Enum.Parse(underType ?? type, value, true);
+        return new Option<T>(ConvertTool.ConvertTo<T>(reader.GetValue(ordinal)));
     }
 
-    /// <summary>
-    /// Get collections from SQL reader.  SQL reader support reading multiple data sets.
-    /// This capability allows a single call to a stored procedure to return different data sets
-    /// as required, improving performance and providing single snapshot view of related data.
-    /// 
-    /// This extension is called for every dataset returned by a single call to a stored procedures.
-    /// </summary>
-    /// <typeparam name="T">type of collection</typeparam>
-    /// <param name="reader">SQL reader</param>
-    /// <param name="context">work context</param>
-    /// <param name="factory">type constructor factory</param>
-    /// <returns>List of types returned by SQL.  List can be 0 in length if no data was returned for dataset.</returns>
-    public static IList<T> GetCollection<T>(this SqlDataReader reader, Func<SqlDataReader, T> factory)
+    public static async Task<Option<TNew>> ExecuteSingle<T, TNew>(this SqlQuery query, Func<T, TNew> mapper) where T : class, new()
     {
-        var list = new List<T>();
+        var list = await query.ExecuteSelect(mapper);
+        if (list.IsError()) return list.ToOptionStatus<TNew>();
 
-        while (reader.Read())
+        Option<TNew> result = list.Return() switch
         {
-            list.Add(factory(reader));
+            { Count: 0 } => StatusCode.NotFound,
+            { Count: > 1 } => StatusCode.Conflict,
+            var l => l.First(),
+        };
+
+        return result;
+    }
+
+
+    public static async Task<Option<IReadOnlyList<TNew>>> ExecuteSelect<T, TNew>(this SqlQuery query, Func<T, TNew> mapper) where T : class, new()
+    {
+        var list = await query.Execute<T>();
+        if (list.IsError()) return list.ToOptionStatus<IReadOnlyList<TNew>>();
+
+        var newList = new List<TNew>();
+
+        foreach (T item in list.Return())
+        {
+            newList.Add(mapper(item));
         }
 
-        reader.NextResult();
-
-        return list;
+        return new Option<IReadOnlyList<TNew>>(newList, StatusCode.OK);
     }
 }

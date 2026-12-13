@@ -1,5 +1,5 @@
 CREATE PROCEDURE [App].[variant-image-save]
-    @VariantImageId bigint = NULL,
+    @VariantImageId bigint = NULL OUTPUT,
     @VariantId bigint,
     @ImageId bigint
 AS
@@ -7,22 +7,20 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF @VariantImageId IS NULL
-    BEGIN
-        INSERT INTO [AppDbo].[VariantImage] ([VariantId], [ImageId])
-        VALUES (@VariantId, @ImageId);
+    DECLARE @Result TABLE (VariantImageId bigint);
 
-        SET @VariantImageId = SCOPE_IDENTITY();
-    END
-    ELSE
-    BEGIN
-        UPDATE  [AppDbo].[VariantImage]
-        SET     [ImageId] = @ImageId
-        WHERE   [VariantImageId] = @VariantImageId
-          AND   [VariantId] = @VariantId;
+    -- An existing link can only be updated under the variant that owns it
+    MERGE [AppDbo].[VariantImage] WITH (HOLDLOCK) AS t
+    USING (SELECT @VariantImageId AS [VariantImageId], @VariantId AS [VariantId]) AS s
+        ON t.[VariantImageId] = s.[VariantImageId] AND t.[VariantId] = s.[VariantId]
+    WHEN MATCHED THEN
+        UPDATE SET  [ImageId] = @ImageId
+    WHEN NOT MATCHED BY TARGET AND @VariantImageId IS NULL THEN
+        INSERT ([VariantId], [ImageId])
+        VALUES (@VariantId, @ImageId)
 
-        IF @@ROWCOUNT = 0 THROW 51001, 'not-found: variant image', 1;
-    END;
+    OUTPUT inserted.VariantImageId INTO @Result;
 
-    EXEC [App].[variant-image-get] @VariantImageId = @VariantImageId;
+    -- Return new IDs
+    SELECT VariantImageId AS 'Id' FROM @Result;
 END;

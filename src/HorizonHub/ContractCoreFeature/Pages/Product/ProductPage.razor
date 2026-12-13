@@ -42,8 +42,6 @@
     [Parameter] public string Section { get; set; } = null!;
     [Parameter] public string Mode { get; set; } = null!;
 
-    private bool _initialized = false;
-
     protected override void OnParametersSet()
     {
         if (Section.IsEmpty())
@@ -51,8 +49,6 @@
             _nav.NavigateTo($"/product-feature/fav", replace: true);
             return;
         }
-
-        _initialized = true;
     }
 
     private void SetFavorite(PackageDescription row, bool value)

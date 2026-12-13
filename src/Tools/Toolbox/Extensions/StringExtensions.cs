@@ -139,7 +139,7 @@ public static class StringExtensions
     /// <param name="value"></param>
     /// <returns></returns>
     [DebuggerStepThrough]
-    public static string ToBase64(this string value) => Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
+    public static string ToBase64(this string value) => System.Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
 
     /// <summary>
     /// Convert base64 to string
@@ -147,5 +147,5 @@ public static class StringExtensions
     /// <param name="value"></param>
     /// <returns></returns>
     [DebuggerStepThrough]
-    public static string FromBase64(this string value) => Encoding.UTF8.GetString(Convert.FromBase64String(value));
+    public static string FromBase64(this string value) => Encoding.UTF8.GetString(System.Convert.FromBase64String(value));
 }

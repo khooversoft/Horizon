@@ -9,7 +9,7 @@ CREATE TABLE [AppDbo].[TrackingEvent]
     [CreatedUtc] datetime2(3) NOT NULL CONSTRAINT [DF_TrackingEvent_CreatedUtc] DEFAULT (SYSUTCDATETIME()),
     [JsonData] varchar(max) NULL,
     CONSTRAINT [PK_TrackingEvent] PRIMARY KEY CLUSTERED ([TrackingEventId]),
-    CONSTRAINT [FK_TrackingEvent_Shipment] FOREIGN KEY ([ShipmentId]) REFERENCES [AppDbo].[Shipment] ([ShipmentId]),
+    CONSTRAINT [FK_TrackingEvent_Shipment] FOREIGN KEY ([ShipmentId]) REFERENCES [AppDbo].[Shipment] ([ShipmentId]) ON DELETE CASCADE,
     CONSTRAINT [CK_TrackingEvent_JsonData] CHECK ([JsonData] IS NULL OR ISJSON([JsonData]) = 1)
 );
 GO

@@ -7,19 +7,16 @@ namespace ContractCore.sdk;
 
 public class ContractCoreStore
 {
-    public ContractCoreStore(
-        ISqlClient<ContractCoreStore> client,
-        [FromKeyedServices(CoreOption.ImageFileStoreName)] IFileStore fileStore,
-        IServiceProvider serviceProvider)
+    public ContractCoreStore(ISqlClient<ContractCoreStore> client, IServiceProvider serviceProvider)
     {
         client.NotNull();
-        fileStore.NotNull();
         serviceProvider.NotNull();
 
         Products = ActivatorUtilities.CreateInstance<ProductEntity>(serviceProvider, client);
+        Images = ActivatorUtilities.CreateInstance<ImageEntity>(serviceProvider, client);
         Variants = ActivatorUtilities.CreateInstance<VariantEntity>(serviceProvider, client);
-        ProductImages = ActivatorUtilities.CreateInstance<ProductImageEntity>(serviceProvider, client, fileStore);
-        VariantImages = ActivatorUtilities.CreateInstance<VariantImageEntity>(serviceProvider, client, fileStore);
+        ProductImages = ActivatorUtilities.CreateInstance<ProductImageEntity>(serviceProvider, client);
+        VariantImages = ActivatorUtilities.CreateInstance<VariantImageEntity>(serviceProvider, client);
         Customers = ActivatorUtilities.CreateInstance<CustomerEntity>(serviceProvider, client);
         Orders = ActivatorUtilities.CreateInstance<OrderEntity>(serviceProvider, client);
         Payments = ActivatorUtilities.CreateInstance<PaymentEntity>(serviceProvider, client);
@@ -27,6 +24,7 @@ public class ContractCoreStore
     }
 
     public ProductEntity Products { get; }
+    public ImageEntity Images { get; }
     public ProductImageEntity ProductImages { get; }
     public VariantEntity Variants { get; }
     public VariantImageEntity VariantImages { get; }

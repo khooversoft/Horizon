@@ -1,4 +1,4 @@
-CREATE PROCEDURE [App].[order-Status-set]
+CREATE PROCEDURE [App].[order-status-set]
     @OrderId bigint,
     @Status varchar(20)
 AS
@@ -11,10 +11,9 @@ BEGIN
     DECLARE @Current varchar(20) = (SELECT [Status] FROM [AppDbo].[Order] WITH (UPDLOCK) WHERE [OrderId] = @OrderId);
 
     IF @Current IS NULL THROW 51001, 'not-found: order', 1;
+    IF @Status = 'Cancelled' AND @Current NOT IN ('Pending','Paid') THROW 51002, 'conflict: order cannot be cancelled', 1;
 
-    IF @Status = 'cancelled' AND @Current NOT IN ('pending','paid') THROW 51002, 'conflict: order cannot be cancelled', 1;
-
-    IF @Status = 'cancelled'
+    IF @Status = 'Cancelled'
     BEGIN
         UPDATE  v
         SET     [StockQty] = v.[StockQty] + i.[Quantity]
@@ -26,7 +25,7 @@ BEGIN
 
     UPDATE  [AppDbo].[Order]
     SET     [Status] = @Status
-            ,[PlacedUtc] = CASE WHEN @Status = 'paid' AND [PlacedUtc] IS NULL THEN SYSUTCDATETIME() ELSE [PlacedUtc] END
+            ,[PlacedUtc] = CASE WHEN @Status = 'Paid' AND [PlacedUtc] IS NULL THEN SYSUTCDATETIME() ELSE [PlacedUtc] END
             ,[ModifiedUtc] = SYSUTCDATETIME()
     WHERE   [OrderId] = @OrderId;
 

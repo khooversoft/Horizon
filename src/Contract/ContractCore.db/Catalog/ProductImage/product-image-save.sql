@@ -1,5 +1,5 @@
 CREATE PROCEDURE [App].[product-image-save]
-    @ProductImageId bigint = NULL,
+    @ProductImageId bigint = NULL OUTPUT,
     @ProductId bigint,
     @ImageId bigint
 AS
@@ -7,22 +7,20 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF @ProductImageId IS NULL
-    BEGIN
-        INSERT INTO [AppDbo].[ProductImage] ([ProductId], [ImageId])
-        VALUES (@ProductId, @ImageId);
+    DECLARE @Result TABLE (ProductImageId bigint);
 
-        SET @ProductImageId = SCOPE_IDENTITY();
-    END
-    ELSE
-    BEGIN
-        UPDATE  [AppDbo].[ProductImage]
-        SET     [ImageId] = @ImageId
-        WHERE   [ProductImageId] = @ProductImageId
-          AND   [ProductId] = @ProductId;
+    -- An existing link can only be updated under the product that owns it
+    MERGE [AppDbo].[ProductImage] WITH (HOLDLOCK) AS t
+    USING (SELECT @ProductImageId AS [ProductImageId], @ProductId AS [ProductId]) AS s
+        ON t.[ProductImageId] = s.[ProductImageId] AND t.[ProductId] = s.[ProductId]
+    WHEN MATCHED THEN
+        UPDATE SET  [ImageId] = @ImageId
+    WHEN NOT MATCHED BY TARGET AND @ProductImageId IS NULL THEN
+        INSERT ([ProductId], [ImageId])
+        VALUES (@ProductId, @ImageId)
 
-        IF @@ROWCOUNT = 0 THROW 51001, 'not-found: product image', 1;
-    END;
+    OUTPUT inserted.ProductImageId INTO @Result;
 
-    EXEC [App].[product-image-get] @ProductImageId = @ProductImageId;
+    -- Return new IDs
+    SELECT ProductImageId AS 'Id' FROM @Result;
 END;

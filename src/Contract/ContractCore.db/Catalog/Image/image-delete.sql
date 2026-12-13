@@ -1,30 +1,15 @@
 CREATE PROCEDURE [App].[image-delete]
-    @ImageId bigint
+    @ImageId bigint = NULL,
+    @ImageKey nvarchar(100) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    BEGIN TRANSACTION;
+    IF @ImageId IS NULL AND @ImageKey IS NULL THROW 51000, 'invalid-argument: ImageId or ImageKey required', 1;
 
-    IF NOT EXISTS (SELECT 1 FROM [AppDbo].[Image] WITH (UPDLOCK, HOLDLOCK) WHERE [ImageId] = @ImageId)
-        THROW 51001, 'not-found: image', 1;
-
-    IF EXISTS (SELECT 1 FROM [AppDbo].[ProductImage] WHERE [ImageId] = @ImageId)
-       OR EXISTS (SELECT 1 FROM [AppDbo].[VariantImage] WHERE [ImageId] = @ImageId)
-        THROW 51002, 'conflict: image is referenced by a product or variant', 1;
-
-    -- Return the deleted row so the caller can remove the blob from the data lake
+    -- Cascades to [ProductImage] and [VariantImage]; the caller owns removing the blob from the data lake
     DELETE FROM [AppDbo].[Image]
-    OUTPUT  deleted.[ImageId]
-            ,deleted.[ImageKey]
-            ,deleted.[DatalakePath]
-            ,deleted.[ContentType]
-            ,deleted.[AltText]
-            ,deleted.[CreatedUtc]
-            ,deleted.[ModifiedUtc]
-            ,deleted.[JsonData]
-    WHERE   [ImageId] = @ImageId;
-
-    COMMIT TRANSACTION;
+    WHERE   (@ImageId IS NOT NULL AND [ImageId] = @ImageId)
+       OR   (@ImageId IS NULL AND [ImageKey] = @ImageKey);
 END;

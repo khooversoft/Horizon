@@ -1,5 +1,5 @@
 CREATE PROCEDURE [App].[variant-save]
-    @VariantId bigint = NULL,
+    @VariantId bigint = NULL OUTPUT,
     @ProductId bigint,
     @VariantKey nvarchar(100),
     @Sku varchar(64),
@@ -14,30 +14,28 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF @VariantId IS NULL
-    BEGIN
-        INSERT INTO [AppDbo].[Variant] ([ProductId], [VariantKey], [Sku], [Size], [Color], [PriceCents], [StockQty], [Status], [JsonData])
-        VALUES (@ProductId, @VariantKey, @Sku, @Size, @Color, @PriceCents, @StockQty, @Status, @JsonData);
+    DECLARE @Result TABLE (VariantId bigint);
 
-        SET @VariantId = SCOPE_IDENTITY();
-    END
-    ELSE
-    BEGIN
-        UPDATE  [AppDbo].[Variant]
-        SET     [ProductId] = @ProductId
-                ,[VariantKey] = @VariantKey
-                ,[Sku] = @Sku
-                ,[Size] = @Size
-                ,[Color] = @Color
-                ,[PriceCents] = @PriceCents
-                ,[StockQty] = @StockQty
-                ,[Status] = @Status
-                ,[JsonData] = @JsonData
-                ,[ModifiedUtc] = SYSUTCDATETIME()
-        WHERE   [VariantId] = @VariantId;
+    MERGE [AppDbo].[Variant] WITH (HOLDLOCK) AS t
+    USING (SELECT @VariantId AS [VariantId]) AS s
+        ON t.[VariantId] = s.[VariantId]
+    WHEN MATCHED THEN
+        UPDATE SET  [ProductId] = @ProductId
+                    ,[VariantKey] = @VariantKey
+                    ,[Sku] = @Sku
+                    ,[Size] = @Size
+                    ,[Color] = @Color
+                    ,[PriceCents] = @PriceCents
+                    ,[StockQty] = @StockQty
+                    ,[Status] = @Status
+                    ,[JsonData] = @JsonData
+                    ,[ModifiedUtc] = SYSUTCDATETIME()
+    WHEN NOT MATCHED BY TARGET AND @VariantId IS NULL THEN
+        INSERT ([ProductId], [VariantKey], [Sku], [Size], [Color], [PriceCents], [StockQty], [Status], [JsonData])
+        VALUES (@ProductId, @VariantKey, @Sku, @Size, @Color, @PriceCents, @StockQty, @Status, @JsonData)
 
-        IF @@ROWCOUNT = 0 THROW 51001, 'not-found: variant', 1;
-    END;
+    OUTPUT inserted.VariantId INTO @Result;
 
-    EXEC [App].[variant-get] @VariantId = @VariantId;
+    -- Return new IDs
+    SELECT VariantId AS 'Id' FROM @Result;
 END;

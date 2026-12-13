@@ -1,4 +1,5 @@
 using System.Data;
+using ContractCore.sdk.Application;
 using Microsoft.Extensions.Logging;
 using Toolbox.Data;
 using Toolbox.Security;
@@ -23,48 +24,54 @@ public class PaymentEntity
         _storeNotify = storeNotify;
     }
 
-    public async Task<Option<PaymentRecord>> Save(PaymentRecord record)
+    /// <summary>
+    /// Create (PaymentId is null) or update a payment for an order, returns the PaymentId
+    /// </summary>
+    public async Task<Option<long>> Save(PaymentRecord record)
     {
         record.NotNull().Validate().ThrowOnError();
 
-        var result = await SqlStoreTool.Run(async () =>
-        {
-            var list = await _client.Query()
-                .SetCommand("[App].[payment-save]", CommandType.StoredProcedure)
-                .AddParameter("@PaymentId", record.PaymentId)
-                .AddParameter("@OrderId", record.OrderId)
-                .AddParameter("@Provider", record.Provider)
-                .AddParameter("@ProviderRef", record.ProviderRef)
-                .AddParameter("@Status", record.Status)
-                .AddParameter("@AmountCents", record.AmountCents)
-                .AddParameter("@CurrencyCode", record.CurrencyCode)
-                .AddParameter("@JsonData", record.JsonData)
-                .Execute<PaymentRecord>();
-
-            return list.ToSingle();
-        });
+        var result = await _client.Query()
+            .SetCommand("[App].[payment-save]", CommandType.StoredProcedure)
+            .AddParameter("@PaymentId", record.PaymentId)
+            .AddParameter("@OrderId", record.OrderId)
+            .AddParameter("@Provider", record.Provider)
+            .AddParameter("@ProviderRef", record.ProviderRef)
+            .AddParameter("@Status", record.Status)
+            .AddParameter("@AmountCents", record.AmountCents)
+            .AddParameter("@CurrencyCode", record.CurrencyCode)
+            .AddParameter("@JsonData", record.JsonData)
+            .ExecuteSingle<IdReturnRecord, long>(x => x.Id);
 
         _storeNotify?.Notify(result, $"Saved payment for order {record.OrderId}", $"Failed to save payment for order {record.OrderId}");
         return result;
     }
 
-    public Task<Option<PaymentRecord>> Get(long paymentId) => SqlStoreTool.Run(async () =>
+    public async Task<Option<PaymentRecord>> Get(long paymentId)
     {
-        var list = await _client.Query()
+        return await _client.Query()
             .SetCommand("[App].[payment-get]", CommandType.StoredProcedure)
             .AddParameter("@PaymentId", paymentId)
-            .Execute<PaymentRecord>();
+            .Execute<PaymentRecord>()
+            .ToSingleAsync();
+    }
 
-        return list.ToSingle();
-    });
-
-    public Task<Option<IReadOnlyList<PaymentRecord>>> List(long orderId) => SqlStoreTool.Run(async () =>
+    public async Task<Option<IReadOnlyList<PaymentRecord>>> List(long orderId)
     {
-        var list = await _client.Query()
+        return await _client.Query()
             .SetCommand("[App].[payment-list]", CommandType.StoredProcedure)
             .AddParameter("@OrderId", orderId)
             .Execute<PaymentRecord>();
+    }
 
-        return list.ToListOption();
-    });
+    public async Task<Option> Delete(long paymentId)
+    {
+        var result = await _client.Query()
+            .SetCommand("[App].[payment-delete]", CommandType.StoredProcedure)
+            .AddParameter("@PaymentId", paymentId)
+            .ExecuteNonQuery();
+
+        _storeNotify?.Notify(result, $"Deleted payment {paymentId}", $"Failed to delete payment {paymentId}");
+        return result.ToOptionStatus();
+    }
 }

@@ -12,7 +12,7 @@ BEGIN
 
     BEGIN TRANSACTION;
 
-    IF NOT EXISTS (SELECT 1 FROM [AppDbo].[Order] WITH (UPDLOCK) WHERE [OrderId] = @OrderId AND [Status] = 'pending')
+    IF NOT EXISTS (SELECT 1 FROM [AppDbo].[Order] WITH (UPDLOCK) WHERE [OrderId] = @OrderId AND [Status] = 'Pending')
         THROW 51001, 'not-found: pending order', 1;
 
     UPDATE  [AppDbo].[Variant]

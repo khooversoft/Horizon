@@ -5,35 +5,33 @@ CREATE PROCEDURE [App].[product-save]
     @Description nvarchar(max) = NULL,
     @BasePriceCents int,
     @CurrencyCode char(3) = 'USD',
-    @Status varchar(20) = 'draft',
+    @Status varchar(20) = 'Draft',
     @JsonData varchar(max) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    IF @ProductId IS NULL
-    BEGIN
-        INSERT INTO [AppDbo].[Product] ([ProductKey], [Name], [Description], [BasePriceCents], [CurrencyCode], [Status], [JsonData])
-        VALUES (@ProductKey, @Name, @Description, @BasePriceCents, @CurrencyCode, @Status, @JsonData);
+    DECLARE @Result TABLE (ProductId bigint);
 
-        SET @ProductId = SCOPE_IDENTITY();
-    END
-    ELSE
-    BEGIN
-        UPDATE  [AppDbo].[Product]
-        SET     [ProductKey] = @ProductKey
-                ,[Name] = @Name
-                ,[Description] = @Description
-                ,[BasePriceCents] = @BasePriceCents
-                ,[CurrencyCode] = @CurrencyCode
-                ,[Status] = @Status
-                ,[JsonData] = @JsonData
-                ,[ModifiedUtc] = SYSUTCDATETIME()
-        WHERE   [ProductId] = @ProductId;
+    MERGE [AppDbo].[Product] WITH (HOLDLOCK) AS t
+    USING (SELECT @ProductId AS [ProductId]) AS s
+        ON t.[ProductId] = s.[ProductId]
+    WHEN MATCHED THEN
+        UPDATE SET  [ProductKey] = @ProductKey
+                    ,[Name] = @Name
+                    ,[Description] = @Description
+                    ,[BasePriceCents] = @BasePriceCents
+                    ,[CurrencyCode] = @CurrencyCode
+                    ,[Status] = @Status
+                    ,[JsonData] = @JsonData
+                    ,[ModifiedUtc] = SYSUTCDATETIME()
+    WHEN NOT MATCHED BY TARGET AND @ProductId IS NULL THEN
+        INSERT ([ProductKey], [Name], [Description], [BasePriceCents], [CurrencyCode], [Status], [JsonData])
+        VALUES (@ProductKey, @Name, @Description, @BasePriceCents, @CurrencyCode, @Status, @JsonData)
 
-        IF @@ROWCOUNT = 0 THROW 51001, 'not-found: product', 1;
-    END;
+    OUTPUT inserted.ProductId INTO @Result;
 
-    EXEC [App].[product-get] @ProductId = @ProductId;
+    -- Return new IDs
+    SELECT ProductId AS 'Id' FROM @Result;
 END;

@@ -14,6 +14,9 @@ public class SqlQuery
     private const int _retryCount = 5;
     private const int _deadLockNumber = 1205;
     private const int _errorNumber = 50000;
+    private const int _invalidArgument = 51000;
+    private const int _notFound = 51001;
+    private const int _conflict = 51002;
     private const string _deadLockMessage = "Deadlock retry failed";
 
     public SqlQuery(string connectionString, ILogger logger)
@@ -37,13 +40,14 @@ public class SqlQuery
     {
         name.NotEmpty();
 
-        if (typeof(T).IsEnum)
+        // Enums (including nullable enums) are stored as their name text
+        object? parameterValue = value switch
         {
-            Parameters.Add(new SqlSimpleParameter(name, value.NotNull().ToString().NotEmpty()));
-            return this;
-        }
+            Enum enumValue => enumValue.ToString(),
+            _ => value,
+        };
 
-        Parameters.Add(new SqlSimpleParameter(name, value!));
+        Parameters.Add(new SqlSimpleParameter(name, parameterValue));
         return this;
     }
 
@@ -79,12 +83,13 @@ public class SqlQuery
         return result switch
         {
             int v => v,
+            (StatusCode statusCode, string error) => (statusCode, error),
             StoredProcedureError err => (StatusCode.BadRequest, err.Error),
             _ => throw new InvalidOperationException("Failed to return value"),
         };
     }
 
-    public async Task<IReadOnlyList<T>> Execute<T>(Func<SqlDataReader, IReadOnlyList<T>>? factory = null) where T : class, new()
+    public async Task<Option<IReadOnlyList<T>>> Execute<T>(Func<SqlDataReader, IReadOnlyList<T>>? factory = null) where T : class, new()
     {
         var result = await Execute(async () =>
         {
@@ -111,14 +116,20 @@ public class SqlQuery
 
         return result switch
         {
-            IReadOnlyList<T> v => v,
+            IReadOnlyList<T> v => new Option<IReadOnlyList<T>>(v),
+            (StatusCode statusCode, string error) => (statusCode, error),
+            StoredProcedureError err => (StatusCode.BadRequest, err.Error),
             _ => throw new InvalidOperationException("Failed to return value"),
         };
     }
 
+
     private async Task<object> Execute(Func<Task<object>> sqlCmd)
     {
         SqlException saveEx = null!;
+        const int invalidArgument = 51000;
+        const int notFound = 51001;
+        const int conflict = 51002;
 
         for (int retry = 0; retry < _retryCount; retry++)
         {
@@ -126,22 +137,32 @@ public class SqlQuery
             {
                 return await sqlCmd();
             }
-            catch (SqlException sqlEx)
+            catch (SqlException ex) when (ex.Number is invalidArgument or notFound or conflict)
             {
-                switch (sqlEx.Number)
+                StatusCode statusCode = ex.Number switch
                 {
-                    case _deadLockNumber:
-                        saveEx = sqlEx;
-                        _logger.LogError(sqlEx, "SQL error - Victim of Deadlock: {Command}, Parameters: {Parameters}", Command, Parameters);
-                        Thread.Sleep(TimeSpan.FromMilliseconds(_random.Next(10, 1000)));
-                        continue;
+                    invalidArgument => StatusCode.BadRequest,
+                    notFound => StatusCode.NotFound,
+                    _ => StatusCode.Conflict,
+                };
 
-                    case _errorNumber:
-                        _logger.LogWarning(sqlEx, "SQL error - Command: {Command}, Parameters: {Parameters}", Command, Parameters);
-                        return new StoredProcedureError(Command, sqlEx.Message);
-                }
-
-                _logger.LogError(sqlEx, "SQL execution error - Command: {Command}, Parameters: {Parameters}", Command, Parameters);
+                return (statusCode, ex.Message);
+            }
+            catch (SqlException ex) when (ex.Number is _deadLockNumber)
+            {
+                saveEx = ex;
+                _logger.LogError(ex, "SQL error - Victim of Deadlock: {Command}, Parameters: {Parameters}", Command, Parameters);
+                Thread.Sleep(TimeSpan.FromMilliseconds(_random.Next(10, 1000)));
+                continue;
+            }
+            catch (SqlException ex) when (ex.Number is _errorNumber)
+            {
+                _logger.LogWarning(ex, "SQL error - Command: {Command}, Parameters: {Parameters}", Command, Parameters);
+                return new StoredProcedureError(Command, ex.Message);
+            }
+            catch (SqlException ex)
+            {
+                _logger.LogError(ex, "SQL execution error - Command: {Command}, Parameters: {Parameters}", Command, Parameters);
                 throw;
             }
             catch (Exception ex)

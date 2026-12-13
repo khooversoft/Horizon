@@ -4,7 +4,7 @@ CREATE TABLE [AppDbo].[VariantImage]
     [VariantId] bigint NOT NULL,
     [ImageId] bigint NOT NULL,
     CONSTRAINT [PK_VariantImage] PRIMARY KEY CLUSTERED ([VariantImageId]),
-    CONSTRAINT [FK_VariantImage_Variant] FOREIGN KEY ([VariantId]) REFERENCES [AppDbo].[Variant] ([VariantId]),
-    CONSTRAINT [FK_VariantImage_Image] FOREIGN KEY ([ImageId]) REFERENCES [AppDbo].[Image] ([ImageId])
+    CONSTRAINT [FK_VariantImage_Variant] FOREIGN KEY ([VariantId]) REFERENCES [AppDbo].[Variant] ([VariantId]) ON DELETE CASCADE,
+    CONSTRAINT [FK_VariantImage_Image] FOREIGN KEY ([ImageId]) REFERENCES [AppDbo].[Image] ([ImageId]) ON DELETE CASCADE
 );
 GO

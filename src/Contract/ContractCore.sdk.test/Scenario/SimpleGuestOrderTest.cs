@@ -67,7 +67,7 @@ public class SimpleGuestOrderTest
         await PayOrder(host, order);
 
         // Create shipment and add the full order item quantity
-        var shipment = (await host.Store.Shipments.Save(new ShipmentRecord { OrderId = orderId, Carrier = "UPS", ServiceLevel = "Ground" })).BeOk().Value;
+        var shipment = await host.SaveShipment(new ShipmentRecord { OrderId = orderId, Carrier = "UPS", ServiceLevel = "Ground" });
         long shipmentId = shipment.ShipmentId!.Value;
 
         shipment = (await host.Store.Shipments.AddItem(shipmentId, order.Items[0].OrderItemId, _quantity)).BeOk().Value;
@@ -76,7 +76,7 @@ public class SimpleGuestOrderTest
         shipment.Items[0].Sku.Be(variant.Sku);
 
         // Ship it
-        shipment = (await host.Store.Shipments.Save(shipment with { Status = ShipmentStatus.Shipped, TrackingNumber = TestHost.Unique("1Z") })).BeOk().Value;
+        shipment = await host.SaveShipment(shipment with { Status = ShipmentStatus.Shipped, TrackingNumber = TestHost.Unique("1Z") });
         shipment.Status.Be(ShipmentStatus.Shipped);
         (shipment.ShippedUtc != null).BeTrue();
 
@@ -94,7 +94,7 @@ public class SimpleGuestOrderTest
         shippedOrder.Items[0].ShippedQty.Be(_quantity);
 
         // Deliver it
-        shipment = (await host.Store.Shipments.Save(shipment with { Status = ShipmentStatus.Delivered })).BeOk().Value;
+        shipment = await host.SaveShipment(shipment with { Status = ShipmentStatus.Delivered });
         (shipment.DeliveredUtc != null).BeTrue();
         (await host.Store.Orders.SetStatus(orderId, OrderStatus.Delivered)).BeOk().Value.Status.Be(OrderStatus.Delivered);
 
@@ -129,16 +129,16 @@ public class SimpleGuestOrderTest
 
     private static async Task<OrderRecord> PayOrder(TestHost host, OrderRecord order)
     {
-        var payment = (await host.Store.Payments.Save(new PaymentRecord
+        var payment = await host.SavePayment(new PaymentRecord
         {
             OrderId = order.OrderId!.Value,
             Provider = "stripe",
             ProviderRef = TestHost.Unique("pi"),
             Status = PaymentStatus.Authorized,
             AmountCents = order.TotalCents,
-        })).BeOk().Value;
+        });
 
-        (await host.Store.Payments.Save(payment with { Status = PaymentStatus.Captured })).BeOk().Value.Status.Be(PaymentStatus.Captured);
+        (await host.SavePayment(payment with { Status = PaymentStatus.Captured })).Status.Be(PaymentStatus.Captured);
 
         return (await host.Store.Orders.SetStatus(order.OrderId!.Value, OrderStatus.Paid)).BeOk().Value;
     }

@@ -76,6 +76,7 @@
     <Folder Include="Catalog\Image" />
   </ItemGroup>
   <ItemGroup>
+    <Build Include="Catalog\Product\product-delete.sql" />
     <Build Include="Catalog\Product\product-get.sql" />
     <Build Include="Catalog\Product\product-list.sql" />
     <Build Include="Catalog\Product\product-read.sql" />
@@ -87,6 +88,7 @@
     <Build Include="Catalog\ProductImage\product-image-read.sql" />
     <Build Include="Catalog\ProductImage\product-image-save.sql" />
     <Build Include="Catalog\ProductImage\ProductImage.sql" />
+    <Build Include="Catalog\Variant\variant-delete.sql" />
     <Build Include="Catalog\Variant\variant-get.sql" />
     <Build Include="Catalog\Variant\variant-list.sql" />
     <Build Include="Catalog\Variant\variant-read.sql" />
@@ -99,16 +101,19 @@
     <Build Include="Catalog\VariantImage\variant-image-read.sql" />
     <Build Include="Catalog\VariantImage\variant-image-save.sql" />
     <Build Include="Catalog\VariantImage\VariantImage.sql" />
+    <Build Include="Customer\Customer\customer-delete.sql" />
     <Build Include="Customer\Customer\customer-get.sql" />
     <Build Include="Customer\Customer\customer-list.sql" />
     <Build Include="Customer\Customer\customer-read.sql" />
     <Build Include="Customer\Customer\customer-save.sql" />
     <Build Include="Customer\Customer\Customer.sql" />
+    <Build Include="Payment\Payment\payment-delete.sql" />
     <Build Include="Payment\Payment\payment-get.sql" />
     <Build Include="Payment\Payment\payment-list.sql" />
     <Build Include="Payment\Payment\payment-read.sql" />
     <Build Include="Payment\Payment\payment-save.sql" />
     <Build Include="Payment\Payment\Payment.sql" />
+    <Build Include="Sales\Order\order-delete.sql" />
     <Build Include="Sales\Order\order-get.sql" />
     <Build Include="Sales\Order\order-list.sql" />
     <Build Include="Sales\Order\order-read.sql" />
@@ -120,6 +125,7 @@
     <Build Include="Security\app.sql" />
     <Build Include="Security\appdbo.sql" />
     <Build Include="Security\Roles.sql" />
+    <Build Include="Shipping\Shipment\shipment-delete.sql" />
     <Build Include="Shipping\Shipment\shipment-get.sql" />
     <Build Include="Shipping\Shipment\shipment-list.sql" />
     <Build Include="Shipping\Shipment\shipment-read.sql" />

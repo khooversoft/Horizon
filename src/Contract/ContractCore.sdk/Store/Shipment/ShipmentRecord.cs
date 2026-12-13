@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
 using Toolbox.Tools;
 using Toolbox.Types;
 
@@ -11,7 +12,7 @@ public record ShipmentRecord
     public string? Carrier { get; set; }
     public string? ServiceLevel { get; set; }
     public string? TrackingNumber { get; set; }
-    public string Status { get; set; } = ShipmentStatus.Pending;
+    public ShipmentStatus Status { get; set; } = ShipmentStatus.Pending;
     public DateTime? ShippedUtc { get; set; }
     public DateTime? DeliveredUtc { get; set; }
     public DateTime CreatedUtc { get; set; }
@@ -23,7 +24,7 @@ public record ShipmentRecord
 
     public static IValidator<ShipmentRecord> Validator { get; } = new Validator<ShipmentRecord>()
         .RuleFor(x => x.OrderId).Must(x => x > 0, _ => "is required")
-        .RuleFor(x => x.Status).Must(x => ShipmentStatus.All.Contains(x), x => $"invalid status '{x}'")
+        .RuleFor(x => x.Status).ValidEnum()
         .Build();
 }
 
@@ -58,15 +59,15 @@ public record TrackingEventRecord
         .Build();
 }
 
-public static class ShipmentStatus
+[JsonConverter(typeof(JsonStringEnumConverter<ShipmentStatus>))]
+public enum ShipmentStatus
 {
-    public const string Pending = "pending";
-    public const string Shipped = "shipped";
-    public const string InTransit = "in_transit";
-    public const string Delivered = "delivered";
-    public const string Returned = "returned";
-    public const string Exception = "exception";
-    public static IReadOnlyList<string> All { get; } = [Pending, Shipped, InTransit, Delivered, Returned, Exception];
+    Pending,
+    Shipped,
+    InTransit,
+    Delivered,
+    Returned,
+    Exception,
 }
 
 public static class ShipmentRecordExtensions

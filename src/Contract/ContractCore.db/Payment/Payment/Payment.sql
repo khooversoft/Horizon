@@ -11,16 +11,16 @@ CREATE TABLE [AppDbo].[Payment]
     [ModifiedUtc] datetime2(3) NOT NULL CONSTRAINT [DF_Payment_ModifiedUtc] DEFAULT (SYSUTCDATETIME()),
     [JsonData] varchar(max) NULL,
     CONSTRAINT [PK_Payment] PRIMARY KEY CLUSTERED ([PaymentId]),
-    CONSTRAINT [FK_Payment_Order] FOREIGN KEY ([OrderId]) REFERENCES [AppDbo].[Order] ([OrderId]),
+    CONSTRAINT [FK_Payment_Order] FOREIGN KEY ([OrderId]) REFERENCES [AppDbo].[Order] ([OrderId]) ON DELETE CASCADE,
     CONSTRAINT [CK_Payment_Status] CHECK ([Status] IN ('pending','authorized','captured','failed','refunded')),
     CONSTRAINT [CK_Payment_AmountCents] CHECK ([AmountCents] >= 0),
     CONSTRAINT [CK_Payment_JsonData] CHECK ([JsonData] IS NULL OR ISJSON([JsonData]) = 1)
 );
 GO
 
-CREATE NONCLUSTERED INDEX [IX_Payment_OrderId]
-    ON [AppDbo].[Payment] ([OrderId]);
+CREATE NONCLUSTERED INDEX [IX_Payment_OrderId] ON [AppDbo].[Payment] ([OrderId]);
 GO
+
 CREATE UNIQUE NONCLUSTERED INDEX [IX_Payment_ProviderRef]
     ON [AppDbo].[Payment] ([Provider], [ProviderRef])
     WHERE [ProviderRef] IS NOT NULL;

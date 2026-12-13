@@ -1,4 +1,5 @@
 using ContractCore.sdk.test.Application;
+using Microsoft.Data.SqlClient;
 using Toolbox.Tools;
 
 namespace ContractCore.sdk.test.Store;
@@ -13,66 +14,58 @@ public class ProductImageTests
     {
         using var host = new TestHost(_outputHelper);
         var product = await host.CreateProduct();
-        var image = await host.CreateProductImage(product.ProductId!.Value, sortOrder: 2);
+        var image = await host.CreateImage();
 
-        image.ProductImageId.NotNull();
-        image.ProductId.Be(product.ProductId!.Value);
-        image.DatalakePath.StartsWith($"catalog/product/{product.ProductId}/").BeTrue();
-        image.ContentType.Be("image/jpeg");
-        image.AltText.Be("Test product image");
-        image.SortOrder.Be(2);
+        long productImageId = (await host.Store.ProductImages.Save(new ProductImageRecord { ProductId = product.ProductId!.Value, ImageId = image.ImageId!.Value })).BeOk().Value;
+        (productImageId > 0).BeTrue();
 
-        var read = (await host.Store.ProductImages.Get(image.ProductImageId!.Value)).BeOk().Value;
-        read.Be(image);
+        var read = (await host.Store.ProductImages.Get(productImageId)).BeOk().Value;
+        read.Be(new ProductImageRecord
+        {
+            ProductImageId = productImageId,
+            ProductId = product.ProductId!.Value,
+            ProductKey = product.ProductKey,
+            ImageId = image.ImageId!.Value,
+            ImageKey = image.ImageKey,
+            DatalakePath = image.DatalakePath,
+            ContentType = image.ContentType,
+            AltText = image.AltText,
+        });
     }
 
     [Fact]
-    public async Task ProductWithNoImages()
+    public async Task ImageSharedByProducts()
     {
         using var host = new TestHost(_outputHelper);
-        var product = await host.CreateProduct();
+        var product1 = await host.CreateProduct();
+        var product2 = await host.CreateProduct();
+        var image = await host.CreateImage();
 
-        var list = (await host.Store.ProductImages.List(product.ProductId!.Value)).BeOk().Value;
-        list.Count.Be(0);
+        var link1 = await host.CreateProductImage(product1.ProductId!.Value, image.ImageId);
+        var link2 = await host.CreateProductImage(product2.ProductId!.Value, image.ImageId);
+
+        link1.ProductImageId.NotBe(link2.ProductImageId);
+        link1.ImageId.Be(image.ImageId!.Value);
+        link2.ImageId.Be(image.ImageId!.Value);
     }
 
     [Fact]
-    public async Task ListOrderedBySortOrder()
+    public async Task UpdateRelinksImage()
     {
         using var host = new TestHost(_outputHelper);
         var product = await host.CreateProduct();
-        long productId = product.ProductId!.Value;
+        var link = await host.CreateProductImage(product.ProductId!.Value);
+        var newImage = await host.CreateImage();
 
-        var third = await host.CreateProductImage(productId, sortOrder: 3);
-        var first = await host.CreateProductImage(productId, sortOrder: 1);
-        var second = await host.CreateProductImage(productId, sortOrder: 2);
+        (await host.Store.ProductImages.Save(link with { ImageId = newImage.ImageId!.Value })).BeOk().Value.Be(link.ProductImageId!.Value);
 
-        var list = (await host.Store.ProductImages.List(productId)).BeOk().Value;
-        list.Select(x => x.ProductImageId).SequenceEqual([first.ProductImageId, second.ProductImageId, third.ProductImageId]).BeTrue();
-        list.All(x => x.ProductId == productId).BeTrue();
+        var read = (await host.Store.ProductImages.Get(link.ProductImageId!.Value)).BeOk().Value;
+        read.ProductId.Be(product.ProductId!.Value);
+        read.ImageId.Be(newImage.ImageId!.Value);
+        read.ImageKey.Be(newImage.ImageKey);
+        read.DatalakePath.Be(newImage.DatalakePath);
 
-        var otherProduct = await host.CreateProduct();
-        (await host.Store.ProductImages.List(otherProduct.ProductId!.Value)).BeOk().Value.Count.Be(0);
-    }
-
-    [Fact]
-    public async Task Update()
-    {
-        using var host = new TestHost(_outputHelper);
-        var product = await host.CreateProduct();
-        var image = await host.CreateProductImage(product.ProductId!.Value);
-
-        string newPath = TestHost.UniqueDatalakePath("product/updated");
-        var updated = image with { DatalakePath = newPath, ContentType = "image/png", AltText = "Updated", SortOrder = 5, JsonData = "{\"w\":800}" };
-        var result = (await host.Store.ProductImages.Save(updated)).BeOk().Value;
-
-        result.ProductImageId.Be(image.ProductImageId);
-        result.DatalakePath.Be(newPath);
-        result.ContentType.Be("image/png");
-        result.AltText.Be("Updated");
-        result.SortOrder.Be(5);
-        result.JsonData.Be("{\"w\":800}");
-        result.CreatedUtc.Be(image.CreatedUtc);
+        (await host.Store.Images.Get(link.ImageId)).BeOk();
     }
 
     [Fact]
@@ -80,9 +73,11 @@ public class ProductImageTests
     {
         using var host = new TestHost(_outputHelper);
         var product = await host.CreateProduct();
+        var image = await host.CreateImage();
 
-        var record = new ProductImageRecord { ProductImageId = long.MaxValue, ProductId = product.ProductId!.Value, DatalakePath = TestHost.UniqueDatalakePath("missing") };
+        var record = new ProductImageRecord { ProductImageId = long.MaxValue, ProductId = product.ProductId!.Value, ImageId = image.ImageId!.Value };
         (await host.Store.ProductImages.Save(record)).BeNotFound();
+        (await host.Store.ProductImages.List(product.ProductId!.Value)).BeOk().Value.Count.Be(0);
     }
 
     [Fact]
@@ -91,37 +86,23 @@ public class ProductImageTests
         using var host = new TestHost(_outputHelper);
         var product = await host.CreateProduct();
         var otherProduct = await host.CreateProduct();
-        var image = await host.CreateProductImage(product.ProductId!.Value);
+        var link = await host.CreateProductImage(product.ProductId!.Value);
 
-        (await host.Store.ProductImages.Save(image with { ProductId = otherProduct.ProductId!.Value })).BeNotFound();
-        (await host.Store.ProductImages.Get(image.ProductImageId!.Value)).BeOk().Value.ProductId.Be(product.ProductId!.Value);
+        (await host.Store.ProductImages.Save(link with { ProductId = otherProduct.ProductId!.Value })).BeNotFound();
+
+        (await host.Store.ProductImages.Get(link.ProductImageId!.Value)).BeOk().Value.ProductId.Be(product.ProductId!.Value);
+        (await host.Store.ProductImages.List(otherProduct.ProductId!.Value)).BeOk().Value.Count.Be(0);
     }
 
     [Fact]
-    public async Task Delete()
+    public async Task UnknownProductOrImageThrows()
     {
         using var host = new TestHost(_outputHelper);
         var product = await host.CreateProduct();
-        var keep = await host.CreateProductImage(product.ProductId!.Value, sortOrder: 0);
-        var remove = await host.CreateProductImage(product.ProductId!.Value, sortOrder: 1);
+        var image = await host.CreateImage();
 
-        var deleted = (await host.Store.ProductImages.Delete(remove.ProductImageId!.Value)).BeOk().Value;
-        deleted.ProductImageId.Be(remove.ProductImageId);
-        deleted.DatalakePath.Be(remove.DatalakePath);
-
-        (await host.Store.ProductImages.Get(remove.ProductImageId!.Value)).BeNotFound();
-        (await host.Store.ProductImages.Delete(remove.ProductImageId!.Value)).BeNotFound();
-
-        var list = (await host.Store.ProductImages.List(product.ProductId!.Value)).BeOk().Value;
-        list.Count.Be(1);
-        list[0].ProductImageId.Be(keep.ProductImageId);
-    }
-
-    [Fact]
-    public async Task GetNotFound()
-    {
-        using var host = new TestHost(_outputHelper);
-        (await host.Store.ProductImages.Get(long.MaxValue)).BeNotFound();
+        await Verify.ThrowsAsync<SqlException>(() => host.Store.ProductImages.Save(new ProductImageRecord { ProductId = product.ProductId!.Value, ImageId = long.MaxValue }));
+        await Verify.ThrowsAsync<SqlException>(() => host.Store.ProductImages.Save(new ProductImageRecord { ProductId = long.MaxValue, ImageId = image.ImageId!.Value }));
     }
 
     [Fact]
@@ -129,9 +110,81 @@ public class ProductImageTests
     {
         using var host = new TestHost(_outputHelper);
 
-        await Verify.ThrowsAsync<ArgumentException>(() => host.Store.ProductImages.Save(new ProductImageRecord { ProductId = 0, DatalakePath = "a.jpg" }));
-        await Verify.ThrowsAsync<ArgumentException>(() => host.Store.ProductImages.Save(new ProductImageRecord { ProductId = 1, DatalakePath = "" }));
-        await Verify.ThrowsAsync<ArgumentException>(() => host.Store.ProductImages.Save(new ProductImageRecord { ProductId = 1, DatalakePath = "a.jpg", SortOrder = -1 }));
-        await Verify.ThrowsAsync<ArgumentException>(() => host.Store.ProductImages.Save(new ProductImageRecord { ProductId = 1, DatalakePath = new string('a', ImageRecordTool.MaxDatalakePathLength + 1) }));
+        await Verify.ThrowsAsync<ArgumentNullException>(() => host.Store.ProductImages.Save(null!));
+        await Verify.ThrowsAsync<ArgumentException>(() => host.Store.ProductImages.Save(new ProductImageRecord { ProductId = 0, ImageId = 1 }));
+        await Verify.ThrowsAsync<ArgumentException>(() => host.Store.ProductImages.Save(new ProductImageRecord { ProductId = 1, ImageId = 0 }));
+    }
+
+    [Fact]
+    public async Task GetNotFound()
+    {
+        using var host = new TestHost(_outputHelper);
+
+        (await host.Store.ProductImages.Get(long.MaxValue)).BeNotFound();
+    }
+
+    [Fact]
+    public async Task ListOrderedByProductImageId()
+    {
+        using var host = new TestHost(_outputHelper);
+        var product = await host.CreateProduct();
+        var otherProduct = await host.CreateProduct();
+        long productId = product.ProductId!.Value;
+
+        var first = await host.CreateProductImage(productId);
+        var second = await host.CreateProductImage(productId);
+        await host.CreateProductImage(otherProduct.ProductId!.Value);
+
+        var byId = (await host.Store.ProductImages.List(productId)).BeOk().Value;
+        byId.Count.Be(2);
+        byId[0].Be(first);
+        byId[1].Be(second);
+
+        var byKey = (await host.Store.ProductImages.List(product.ProductKey)).BeOk().Value;
+        byKey.Count.Be(2);
+        byKey[0].Be(first);
+        byKey[1].Be(second);
+    }
+
+    [Fact]
+    public async Task ListEmpty()
+    {
+        using var host = new TestHost(_outputHelper);
+        var product = await host.CreateProduct();
+
+        (await host.Store.ProductImages.List(product.ProductId!.Value)).BeOk().Value.Count.Be(0);
+        (await host.Store.ProductImages.List(product.ProductKey)).BeOk().Value.Count.Be(0);
+        (await host.Store.ProductImages.List(TestHost.Unique("product"))).BeOk().Value.Count.Be(0);
+        await Verify.ThrowsAsync<ArgumentNullException>(() => host.Store.ProductImages.List(""));
+    }
+
+    [Fact]
+    public async Task DeleteRemovesOnlyLink()
+    {
+        using var host = new TestHost(_outputHelper);
+        var product = await host.CreateProduct();
+        var keep = await host.CreateProductImage(product.ProductId!.Value);
+        var remove = await host.CreateProductImage(product.ProductId!.Value);
+
+        (await host.Store.ProductImages.Delete(remove.ProductImageId!.Value)).BeOk();
+
+        (await host.Store.ProductImages.Get(remove.ProductImageId!.Value)).BeNotFound();
+        (await host.Store.Images.Get(remove.ImageId)).BeOk();
+
+        var list = (await host.Store.ProductImages.List(product.ProductId!.Value)).BeOk().Value;
+        list.Count.Be(1);
+        list[0].Be(keep);
+    }
+
+    [Fact]
+    public async Task DeleteNotFound()
+    {
+        using var host = new TestHost(_outputHelper);
+        var product = await host.CreateProduct();
+        var link = await host.CreateProductImage(product.ProductId!.Value);
+
+        (await host.Store.ProductImages.Delete(link.ProductImageId!.Value)).BeOk();
+        (await host.Store.ProductImages.Delete(link.ProductImageId!.Value)).BeNotFound();
+        (await host.Store.ProductImages.Delete(long.MaxValue)).BeNotFound();
     }
 }

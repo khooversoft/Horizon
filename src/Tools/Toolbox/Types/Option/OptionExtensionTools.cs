@@ -6,6 +6,11 @@ namespace Toolbox.Types;
 
 public static class OptionExtensionTools
 {
+    public static Option ThrowOnError(this Option option)
+    {
+        return option.Assert(x => x.StatusCode.IsOk(), x => $"statusCode={x.StatusCode}, error={x.Error}");
+    }
+
     [DebuggerStepThrough]
     public static Option ThrowOnError(this Option option, string? message = "< no message >", [CallerArgumentExpression("option")] string name = "")
     {
