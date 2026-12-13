@@ -23,8 +23,4 @@
     <ProjectReference Include="..\HorizonHubSdk\HorizonHubSdk.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Folder Include="Components\Product\" />
-  </ItemGroup>
-
 </Project>

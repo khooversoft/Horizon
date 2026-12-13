@@ -171,7 +171,7 @@ public class CustomerTests
 
         (await host.Store.Customers.Delete(customer.CustomerId!.Value)).BeOk();
         (await host.Store.Customers.Get(customer.CustomerId!.Value)).BeNotFound();
-        (await host.Store.Customers.Delete(customer.CustomerId!.Value)).BeNotFound();
+        (await host.Store.Customers.Delete(customer.CustomerId!.Value)).BeOk();
     }
 
     [Fact]
@@ -182,7 +182,7 @@ public class CustomerTests
 
         (await host.Store.Customers.Delete(customer.Email)).BeOk();
         (await host.Store.Customers.Get(customer.Email)).BeNotFound();
-        (await host.Store.Customers.Delete(customer.Email)).BeNotFound();
+        (await host.Store.Customers.Delete(customer.Email)).BeOk();
     }
 
     [Fact]

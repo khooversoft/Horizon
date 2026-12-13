@@ -10,7 +10,7 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    DECLARE @Result TABLE (CustomerId bigint);
+    DECLARE @Result TABLE ([CustomerId] bigint);
 
     MERGE [AppDbo].[Customer] WITH (HOLDLOCK) AS t
     USING (SELECT @CustomerId AS [CustomerId]) AS s
@@ -26,8 +26,8 @@ BEGIN
         INSERT ([Email], [FirstName], [LastName], [Phone], [JsonData])
         VALUES (@Email, @FirstName, @LastName, @Phone, @JsonData)
 
-    OUTPUT inserted.CustomerId INTO @Result;
+    OUTPUT inserted.[CustomerId] INTO @Result;
 
     -- Return new IDs
-    SELECT CustomerId AS 'Id' FROM @Result;
+    SELECT [CustomerId] AS 'Id' FROM @Result;
 END;

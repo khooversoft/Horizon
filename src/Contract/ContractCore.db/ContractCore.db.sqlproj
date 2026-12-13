@@ -74,6 +74,7 @@
     <Folder Include="Shipping\ShipmentItem\" />
     <Folder Include="Shipping\TrackingEvent\" />
     <Folder Include="Catalog\Image" />
+    <Folder Include="Customer\CustomerFavorite" />
   </ItemGroup>
   <ItemGroup>
     <Build Include="Catalog\Product\product-delete.sql" />
@@ -144,6 +145,12 @@
     <Build Include="Catalog\Image\image-list.sql" />
     <Build Include="Catalog\Image\image-read.sql" />
     <Build Include="Catalog\Image\image-save.sql" />
+    <Build Include="Customer\CustomerFavorite\CustomerFavorite.sql" />
+    <Build Include="Customer\CustomerFavorite\customerFavorite-delete.sql" />
+    <Build Include="Customer\CustomerFavorite\customerFavorite-get.sql" />
+    <Build Include="Customer\CustomerFavorite\customerFavorite-list.sql" />
+    <Build Include="Customer\CustomerFavorite\customerFavorite-read.sql" />
+    <Build Include="Customer\CustomerFavorite\customerFavorite-save.sql" />
   </ItemGroup>
   <ItemGroup>
     <None Include="ContractCore.db.publish.xml" />

@@ -54,6 +54,34 @@ public class StoreNotifyTests
         notify.Count.Be(0);
     }
 
+    [Fact]
+    public async Task CustomerFavoritesAreNotified()
+    {
+        var notify = new RecordingStoreNotify();
+        using var host = new TestHost(_outputHelper, s => s.AddSingleton<IStoreNotify>(notify));
+
+        var customer = await host.CreateCustomer();
+        var product = await host.CreateProduct();
+        notify.Take();
+        notify.Take();
+
+        var record = new CustomerFavoriteRecord { CustomerId = customer.CustomerId!.Value, ProductKey = product.ProductKey };
+        (await host.Store.CustomerFavorites.Save(record)).BeOk();
+        notify.Take().Be(new Notification(StatusCode.OK, "success"));
+
+        (await host.Store.CustomerFavorites.Save(record)).BeNotFound();
+        notify.Take().Be(new Notification(StatusCode.NotFound, "error"));
+
+        (await host.Store.CustomerFavorites.Get(record.CustomerId, record.ProductKey)).BeOk();
+        (await host.Store.CustomerFavorites.List(record.CustomerId)).BeOk();
+        notify.Count.Be(0);
+
+        (await host.Store.CustomerFavorites.Delete(record.CustomerId, record.ProductKey)).BeOk();
+        notify.Take().Be(new Notification(StatusCode.OK, "success"));
+
+        notify.Count.Be(0);
+    }
+
     private sealed record Notification(StatusCode StatusCode, string Kind);
 
     private sealed class RecordingStoreNotify : IStoreNotify

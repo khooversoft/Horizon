@@ -93,6 +93,12 @@ public sealed class TestHost : IDisposable
         return (await Store.Customers.Get(id)).BeOk().Value;
     }
 
+    public async Task<CustomerFavoriteRecord> SaveCustomerFavorite(long customerId, string productKey)
+    {
+        (await Store.CustomerFavorites.Save(new CustomerFavoriteRecord { CustomerId = customerId, ProductKey = productKey })).BeOk();
+        return (await Store.CustomerFavorites.Get(customerId, productKey)).BeOk().Value;
+    }
+
     public async Task<OrderRecord> SaveOrder(OrderRecord record)
     {
         long id = (await Store.Orders.Save(record)).BeOk().Value;

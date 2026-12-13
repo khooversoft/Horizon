@@ -1,0 +1,224 @@
+@typeparam TItem where TItem : class, IPrimaryKey
+
+@if (Item is null)
+{
+    <MudText Typo="Typo.body2">No item</MudText>
+    return;
+}
+
+<MudStack Spacing="3">
+
+    @if (_identity.Count > 0)
+    {
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudText Typo="Typo.h6" Class="mb-2">Lookup or Create</MudText>
+            <MudStack Spacing="2">
+                @foreach (var property in _identity)
+                {
+                    @RenderEditor(property)
+                }
+
+                <MudStack Row="true" Justify="Justify.FlexEnd">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Outlined.Search"
+                               Disabled="@(!IsIdentityValid())"
+                               OnClick="@(() => OnLookupOrCreate.InvokeAsync(Item))">
+                        Lookup or Create
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudPaper>
+    }
+
+    @if (_details.Count > 0)
+    {
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudText Typo="Typo.h6" Class="mb-2">Details</MudText>
+            <MudStack Spacing="2">
+                @foreach (var property in _details)
+                {
+                    @RenderEditor(property)
+                }
+
+                <MudStack Row="true" Justify="Justify.FlexEnd">
+                    <MudButton Variant="Variant.Filled"
+                               Color="Color.Primary"
+                               StartIcon="@Icons.Material.Outlined.Save"
+                               Disabled="@(!IsIdentityValid() || !IsDetailValid())"
+                               OnClick="@(() => OnSave.InvokeAsync(Item))">
+                        Save
+                    </MudButton>
+                </MudStack>
+            </MudStack>
+        </MudPaper>
+    }
+
+    @if (_displayOnly.Count > 0)
+    {
+        <MudPaper Class="pa-4" Elevation="1">
+            <MudText Typo="Typo.h6" Class="mb-2">Read Only</MudText>
+            <MudStack Spacing="2">
+                @foreach (var property in _displayOnly)
+                {
+                    <MudTextField T="string"
+                                  Label="@property.Title"
+                                  Value="@FormatValue(property.GetValue(Item))"
+                                  HelperText="@property.Attribute.Description"
+                                  ReadOnly="true"
+                                  Variant="Variant.Filled"
+                                  ShrinkLabel="true" />
+                }
+            </MudStack>
+        </MudPaper>
+    }
+
+</MudStack>
+
+@code {
+    [Parameter, EditorRequired] public TItem Item { get; set; } = null!;
+    [Parameter] public EventCallback<TItem> OnLookupOrCreate { get; set; }  // Identity fields entered, lookup existing or create new
+    [Parameter] public EventCallback<TItem> OnSave { get; set; }            // Save details
+    [Parameter] public EventCallback<TItem> OnChanged { get; set; }         // Any editable value changed
+
+    private static readonly IReadOnlyList<ModelProperty> _identity = ModelPropertyTool.GetIdentityProperties<TItem>();
+    private static readonly IReadOnlyList<ModelProperty> _details = ModelPropertyTool.GetDetailProperties<TItem>();
+    private static readonly IReadOnlyList<ModelProperty> _displayOnly = ModelPropertyTool.GetDisplayOnlyProperties<TItem>();
+
+    private const string _dateTimeLocalFormat = "yyyy-MM-ddTHH:mm";
+
+    private RenderFragment RenderEditor(ModelProperty property) => __builder =>
+    {
+        bool readOnly = !property.CanWrite;
+        bool required = property.Attribute.IsRequired;
+        string? helperText = property.Attribute.Description;
+
+        switch (property.Attribute.Editor)
+        {
+            case ModelEditor.Checkbox:
+                <MudCheckBox T="bool"
+                             Label="@property.Title"
+                             Value="@(property.GetValue(Item) is true)"
+                             ValueChanged="@(v => SetValue(property, v))"
+                             ReadOnly="@readOnly" />
+                break;
+
+            case ModelEditor.Number:
+                <MudNumericField T="decimal?"
+                                 Label="@property.Title"
+                                 Value="@ToDecimal(property.GetValue(Item))"
+                                 ValueChanged="@(v => SetValue(property, v))"
+                                 Required="@required"
+                                 ReadOnly="@readOnly"
+                                 HelperText="@helperText"
+                                 Variant="Variant.Outlined"
+                                 ShrinkLabel="true" />
+                break;
+
+            case ModelEditor.Date:
+                <MudDatePicker Label="@property.Title"
+                               Date="@ToDateTime(property.GetValue(Item))"
+                               DateChanged="@(v => SetValue(property, v))"
+                               Required="@required"
+                               ReadOnly="@readOnly"
+                               HelperText="@helperText"
+                               Variant="Variant.Outlined"
+                               ShrinkLabel="true" />
+                break;
+
+            case ModelEditor.DateTime:
+                <MudTextField T="string"
+                              Label="@property.Title"
+                              InputType="InputType.DateTimeLocal"
+                              Value="@(ToDateTime(property.GetValue(Item))?.ToString(_dateTimeLocalFormat, CultureInfo.InvariantCulture))"
+                              ValueChanged="@(v => SetValue(property, string.IsNullOrWhiteSpace(v) ? null : DateTime.Parse(v, CultureInfo.InvariantCulture)))"
+                              Required="@required"
+                              ReadOnly="@readOnly"
+                              HelperText="@helperText"
+                              Variant="Variant.Outlined"
+                              ShrinkLabel="true" />
+                break;
+
+            default:
+                <MudTextField T="string"
+                              Label="@property.Title"
+                              InputType="@ToInputType(property.Attribute.Editor)"
+                              Value="@FormatValue(property.GetValue(Item))"
+                              ValueChanged="@(v => SetValue(property, v))"
+                              Required="@required"
+                              ReadOnly="@readOnly"
+                              HelperText="@helperText"
+                              Immediate="true"
+                              DebounceInterval="100"
+                              Variant="Variant.Outlined"
+                              ShrinkLabel="true" />
+                break;
+        }
+    };
+
+    private async Task SetValue(ModelProperty property, object? value)
+    {
+        if (!property.CanWrite) return;
+
+        property.SetValue(Item, ConvertTo(value, property.PropertyType));
+        await OnChanged.InvokeAsync(Item);
+    }
+
+    private bool IsIdentityValid() => _identity.All(IsRequiredSatisfied);
+    private bool IsDetailValid() => _details.All(IsRequiredSatisfied);
+
+    private bool IsRequiredSatisfied(ModelProperty property) => !property.Attribute.IsRequired || property.GetValue(Item) switch
+    {
+        null => false,
+        string s => !string.IsNullOrWhiteSpace(s),
+        _ => true,
+    };
+
+    private static InputType ToInputType(ModelEditor editor) => editor switch
+    {
+        ModelEditor.Email => InputType.Email,
+        ModelEditor.Phone => InputType.Telephone,
+        ModelEditor.Password => InputType.Password,
+        _ => InputType.Text,
+    };
+
+    private static string? FormatValue(object? value) => value switch
+    {
+        null => null,
+        DateTime dt => dt.ToString("g", CultureInfo.CurrentCulture),
+        DateTimeOffset dto => dto.ToString("g", CultureInfo.CurrentCulture),
+        IFormattable f => f.ToString(null, CultureInfo.CurrentCulture),
+        _ => value.ToString(),
+    };
+
+    private static decimal? ToDecimal(object? value) => value is null ? null : Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+
+    private static DateTime? ToDateTime(object? value) => value switch
+    {
+        DateTime dt => dt,
+        DateTimeOffset dto => dto.DateTime,
+        DateOnly d => d.ToDateTime(TimeOnly.MinValue),
+        _ => null,
+    };
+
+    private static object? ConvertTo(object? value, Type targetType)
+    {
+        Type underlying = Nullable.GetUnderlyingType(targetType) ?? targetType;
+        bool nullable = !targetType.IsValueType || Nullable.GetUnderlyingType(targetType) is not null;
+
+        if (value is null || (value is string s && string.IsNullOrWhiteSpace(s) && underlying != typeof(string)))
+        {
+            return nullable ? null : Activator.CreateInstance(underlying);
+        }
+
+        if (underlying.IsInstanceOfType(value)) return value;
+
+        return value switch
+        {
+            DateTime dt when underlying == typeof(DateTimeOffset) => new DateTimeOffset(dt),
+            DateTime dt when underlying == typeof(DateOnly) => DateOnly.FromDateTime(dt),
+            _ when underlying.IsEnum => Enum.Parse(underlying, value.ToString()!, ignoreCase: true),
+            _ => Convert.ChangeType(value, underlying, CultureInfo.InvariantCulture),
+        };
+    }
+}

@@ -1,0 +1,124 @@
+﻿@typeparam TItem where TItem : class, IPrimaryKey
+
+<MudDataGrid T="TItem"
+             Items="@Items"
+             ReadOnly="true"
+             Dense="true"
+             SelectOnRowClick="true"
+             SelectedItems="@_selectedItems"
+             MultiSelection="@MultiSelect"
+             SelectedItemsChanged="@HandleMultiSelect"
+             Bordered="true"
+             QuickFilter="QuickFilter"
+             Filterable="true">
+    <Columns>
+        <SelectColumn T="TItem" />
+
+        @foreach (var column in _headers)
+        {
+            if (column.Attribute.HeaderNum == 0)
+            {
+                <TemplateColumn T="TItem" Title="@column.Title" Sortable="true" SortBy="@(x => column.GetValue(x) ?? string.Empty)">
+                    <CellTemplate>
+                        <div @onclick:stopPropagation="true">
+                            <MudLink Color="Color.Tertiary"
+                                     OnClick="@(() => SelectItem(context.Item))"
+                                     Style="cursor: pointer;">
+                                @context.Item.GetHeader(0)?.ToString()
+                            </MudLink>
+                        </div>
+                    </CellTemplate>
+                </TemplateColumn>
+            }
+            else
+            {
+                <TemplateColumn T="TItem" Title="@column.Title" Sortable="true" SortBy="@(x => column.GetValue(x) ?? string.Empty)">
+                    <CellTemplate>
+                        @column.GetValue(context.Item)?.ToString()
+                    </CellTemplate>
+                </TemplateColumn>
+            }
+        }
+
+        @if (Commands.Count > 0)
+        {
+            <TemplateColumn T="TItem" Sortable="false" Filterable="false" CellStyle="width: 1%; white-space: nowrap;" HeaderStyle="width: 1%; white-space: nowrap;">
+                <CellTemplate>
+                    <div @onclick:stopPropagation="true">
+                        <MudMenu Icon="@Icons.Material.Filled.MoreHoriz"
+                                 Size="Size.Small"
+                                 Dense="true"
+                                 Disabled="@(!context.Item.PrimaryKey.HasValue)"
+                                 AnchorOrigin="Origin.BottomRight"
+                                 TransformOrigin="Origin.TopRight">
+                            @foreach (var command in Commands)
+                            {
+                                <MudMenuItem OnClick="@(() => OnCommandSelect(context.Item, command.Command))">@command.Text</MudMenuItem>
+                            }
+                        </MudMenu>
+                    </div>
+                </CellTemplate>
+            </TemplateColumn>
+        }
+    </Columns>
+
+    <NoRecordsContent>
+        <MudText Typo="Typo.body2">No items</MudText>
+    </NoRecordsContent>
+</MudDataGrid>
+
+@code {
+    [Parameter] public IReadOnlyList<TItem> Items { get; set; } = Array.Empty<TItem>();
+    [Parameter] public bool MultiSelect { get; set; }
+    [Parameter] public EventCallback<HashSet<TItem>> OnSelectedItemsChanged { get; set; }
+    [Parameter] public Func<TItem, bool>? Search { get; set; }
+    [Parameter] public EventCallback<long> OnItemSelect { get; set; }  // call back when header #0 is selected, passes primary key
+    [Parameter] public IReadOnlyList<SelectGridCommand> Commands { get; set; } = Array.Empty<SelectGridCommand>();  // List of commands for each row last column "..."
+    [Parameter] public EventCallback<GridCommandSelected> OnCommand { get; set; }  // When user select command
+
+    // Grid columns, properties with [Model(HeaderNum >= 0)] ordered by HeaderNum
+    private static readonly IReadOnlyList<ModelProperty> _headers = ModelPropertyTool.GetHeaderProperties<TItem>();
+
+    private HashSet<TItem> _selectedItems = new();
+    private bool _multiSelectSaveState;
+
+    protected override void OnParametersSet()
+    {
+        Items ??= Array.Empty<TItem>();
+        Commands ??= Array.Empty<SelectGridCommand>();
+
+        if (MultiSelect != _multiSelectSaveState)
+        {
+            _selectedItems.Clear();
+            _multiSelectSaveState = MultiSelect;
+        }
+
+        // Drop selections that are no longer in the list
+        if (_selectedItems.Count > 0)
+        {
+            var current = _selectedItems.Where(x => Items.Contains(x)).ToHashSet();
+            if (current.Count != _selectedItems.Count) _selectedItems = current;
+        }
+    }
+
+    private async Task HandleMultiSelect(HashSet<TItem> items)
+    {
+        _selectedItems = items;
+        await OnSelectedItemsChanged.InvokeAsync(_selectedItems);
+    }
+
+    // Search function to filter items, returns true if item should be included in the grid
+    private bool QuickFilter(TItem item) => Search?.Invoke(item) ?? true;
+
+    private async Task SelectItem(TItem item)
+    {
+        if (item?.PrimaryKey is not long primaryKey) return;
+        await OnItemSelect.InvokeAsync(primaryKey);
+    }
+
+    private async Task OnCommandSelect(TItem item, string command)
+    {
+        if (item?.PrimaryKey is not long primaryKey) return;
+        await OnCommand.InvokeAsync(new GridCommandSelected(primaryKey, command));
+    }
+}

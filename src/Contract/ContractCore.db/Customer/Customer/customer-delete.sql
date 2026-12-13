@@ -12,6 +12,4 @@ BEGIN
     DELETE FROM [AppDbo].[Customer]
     WHERE   (@CustomerId IS NOT NULL AND [CustomerId] = @CustomerId)
        OR   (@CustomerId IS NULL AND [Email] = @Email);
-
-    IF @@ROWCOUNT = 0 THROW 51001, 'not-found: customer', 1;
 END;
