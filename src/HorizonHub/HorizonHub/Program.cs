@@ -1,3 +1,4 @@
+using ContractCore.sdk;
 using HorizonHub.Components;
 using HorizonHubSdk;
 using HorizonHubSdk.Application;
@@ -18,6 +19,11 @@ var builder = WebApplication.CreateBuilder(args);
 var datalakeOption = builder.Configuration
     .GetSection("Datalake")
     .Get<DatalakeOption>().NotNull("DatalakeOption not in appsettings.json")
+    .Action(x => x.Validate().ThrowOnError());
+
+var contractCoreOption = builder.Configuration
+    .GetSection("ContractCore")
+    .Get<ContractCoreOption>().NotNull("ContractCore not in appsettings.json")
     .Action(x => x.Validate().ThrowOnError());
 
 var graphScopes = builder.Configuration
@@ -55,7 +61,7 @@ builder.Services.AddMudServices(config => config.SnackbarConfiguration.PositionC
 
 // Site services
 builder.Services.AddDatalakeFileStore(StoreConfig.ImageStore, datalakeOption);
-builder.Services.AddHorizonHub();
+builder.Services.AddHorizonHub(contractCoreOption);
 
 // Add services to the container.
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();

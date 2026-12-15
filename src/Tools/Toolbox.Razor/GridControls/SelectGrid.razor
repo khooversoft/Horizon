@@ -1,6 +1,6 @@
-﻿@typeparam TItem where TItem : class, IPrimaryKey
+﻿@typeparam T where T : class, IPrimaryKey
 
-<MudDataGrid T="TItem"
+<MudDataGrid T="T"
              Items="@Items"
              ReadOnly="true"
              Dense="true"
@@ -12,19 +12,22 @@
              QuickFilter="QuickFilter"
              Filterable="true">
     <Columns>
-        <SelectColumn T="TItem" />
-
-        @foreach (var column in _headers)
+        @if (MultiSelect)
         {
-            if (column.Attribute.HeaderNum == 0)
+            <SelectColumn T="T" />
+        }
+
+        @foreach (var column in _typeModels.Grid)
+        {
+            if (column.Grid.NotNull().Order == 0)
             {
-                <TemplateColumn T="TItem" Title="@column.Title" Sortable="true" SortBy="@(x => column.GetValue(x) ?? string.Empty)">
+                <TemplateColumn T="T" Title="@column.Title" Sortable="true" SortBy="@(x => column.GetValue(x) ?? string.Empty)" HeaderStyle="@column.Grid?.Style">
                     <CellTemplate>
                         <div @onclick:stopPropagation="true">
                             <MudLink Color="Color.Tertiary"
                                      OnClick="@(() => SelectItem(context.Item))"
                                      Style="cursor: pointer;">
-                                @context.Item.GetHeader(0)?.ToString()
+                                @column.Title
                             </MudLink>
                         </div>
                     </CellTemplate>
@@ -32,9 +35,9 @@
             }
             else
             {
-                <TemplateColumn T="TItem" Title="@column.Title" Sortable="true" SortBy="@(x => column.GetValue(x) ?? string.Empty)">
+                <TemplateColumn T="T" Title="@column.Title" Sortable="true" SortBy="@(x => column.GetValue(x) ?? string.Empty)" HeaderStyle="@column.Grid?.Style">
                     <CellTemplate>
-                        @column.GetValue(context.Item)?.ToString()
+                        @column.GetValueFormatted(context.Item)
                     </CellTemplate>
                 </TemplateColumn>
             }
@@ -42,15 +45,16 @@
 
         @if (Commands.Count > 0)
         {
-            <TemplateColumn T="TItem" Sortable="false" Filterable="false" CellStyle="width: 1%; white-space: nowrap;" HeaderStyle="width: 1%; white-space: nowrap;">
+            <TemplateColumn T="T" Sortable="false" Filterable="false" CellStyle="width: 1%; white-space: nowrap;" HeaderStyle="width: 1%; white-space: nowrap;">
                 <CellTemplate>
                     <div @onclick:stopPropagation="true">
                         <MudMenu Icon="@Icons.Material.Filled.MoreHoriz"
                                  Size="Size.Small"
                                  Dense="true"
-                                 Disabled="@(!context.Item.PrimaryKey.HasValue)"
+                                 Disabled="@(!context.Item.IdentityId.HasValue)"
                                  AnchorOrigin="Origin.BottomRight"
                                  TransformOrigin="Origin.TopRight">
+
                             @foreach (var command in Commands)
                             {
                                 <MudMenuItem OnClick="@(() => OnCommandSelect(context.Item, command.Command))">@command.Text</MudMenuItem>
@@ -68,23 +72,24 @@
 </MudDataGrid>
 
 @code {
-    [Parameter] public IReadOnlyList<TItem> Items { get; set; } = Array.Empty<TItem>();
+    [Parameter] public IReadOnlyList<T> Items { get; set; } = Array.Empty<T>();
     [Parameter] public bool MultiSelect { get; set; }
-    [Parameter] public EventCallback<HashSet<TItem>> OnSelectedItemsChanged { get; set; }
-    [Parameter] public Func<TItem, bool>? Search { get; set; }
-    [Parameter] public EventCallback<long> OnItemSelect { get; set; }  // call back when header #0 is selected, passes primary key
+    [Parameter] public EventCallback<HashSet<T>> OnSelectedItemsChanged { get; set; }
+    [Parameter] public Func<T, bool>? Search { get; set; }
+    [Parameter] public EventCallback<string> OnItemSelect { get; set; }  // call back when header #0 is selected, passes primary key
     [Parameter] public IReadOnlyList<SelectGridCommand> Commands { get; set; } = Array.Empty<SelectGridCommand>();  // List of commands for each row last column "..."
     [Parameter] public EventCallback<GridCommandSelected> OnCommand { get; set; }  // When user select command
 
     // Grid columns, properties with [Model(HeaderNum >= 0)] ordered by HeaderNum
-    private static readonly IReadOnlyList<ModelProperty> _headers = ModelPropertyTool.GetHeaderProperties<TItem>();
 
-    private HashSet<TItem> _selectedItems = new();
+    private readonly ModelPropertyCollection<T> _typeModels = new();
+
+    private HashSet<T> _selectedItems = new();
     private bool _multiSelectSaveState;
 
     protected override void OnParametersSet()
     {
-        Items ??= Array.Empty<TItem>();
+        Items ??= Array.Empty<T>();
         Commands ??= Array.Empty<SelectGridCommand>();
 
         if (MultiSelect != _multiSelectSaveState)
@@ -101,24 +106,23 @@
         }
     }
 
-    private async Task HandleMultiSelect(HashSet<TItem> items)
+    private async Task HandleMultiSelect(HashSet<T> items)
     {
         _selectedItems = items;
         await OnSelectedItemsChanged.InvokeAsync(_selectedItems);
     }
 
     // Search function to filter items, returns true if item should be included in the grid
-    private bool QuickFilter(TItem item) => Search?.Invoke(item) ?? true;
+    private bool QuickFilter(T item) => Search?.Invoke(item) ?? true;
 
-    private async Task SelectItem(TItem item)
+    private async Task SelectItem(T item)
     {
-        if (item?.PrimaryKey is not long primaryKey) return;
-        await OnItemSelect.InvokeAsync(primaryKey);
+        await OnItemSelect.InvokeAsync(item.PrimaryKey);
     }
 
-    private async Task OnCommandSelect(TItem item, string command)
+    private async Task OnCommandSelect(T item, string command)
     {
-        if (item?.PrimaryKey is not long primaryKey) return;
+        if (item?.IdentityId is not long primaryKey) return;
         await OnCommand.InvokeAsync(new GridCommandSelected(primaryKey, command));
     }
 }

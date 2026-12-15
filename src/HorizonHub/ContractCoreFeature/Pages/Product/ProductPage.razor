@@ -1,4 +1,6 @@
 ﻿@page "/product-feature/{section?}"
+@inject ISnackbar _snackbar;
+@inject NavigationManager _nav;
 
 <PageFrame>
     <HeaderContent>
@@ -31,6 +33,10 @@
                 break;
 
             case "products":
+                <ProductList />
+                break;
+
+            case "create":
                 break;
 
             default:
@@ -40,10 +46,7 @@
 </PageFrame>
 
 @code {
-    @inject ISnackbar _snackbar;
-    @inject NavigationManager _nav;
     [Parameter] public string Section { get; set; } = null!;
-    [Parameter] public string Mode { get; set; } = null!;
 
     protected override void OnParametersSet()
     {

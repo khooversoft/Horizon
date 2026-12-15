@@ -1,0 +1,91 @@
+﻿@inject ContractCoreStore _store;
+@inject ISnackbar _snackbar;
+@inject NavigationManager _nav;
+
+<MudStack Spacing="2">
+    <Toolbar Elevation="0">
+        <ToolbarButton Variant="ToolbarVariant.Refresh" OnClick="OnRefresh" />
+        <ToolbarButton Variant="ToolbarVariant.Delete" OnClick="OnDelete" Disabled="@(!_multiSelect)" />
+        <ToolbarSpacer />
+        <ToolbarButton Variant="ToolbarVariant.MultiSelect" OnClick="OnMultiSelect" ButtonSelected="@_multiSelect" />
+        <ToolbarSearch OnClick="OnSearch" />
+    </Toolbar>
+
+    <SelectGrid T="ProductRecord"
+                Items="@_products"
+                OnSelectedItemsChanged="@OnSelectedItemChangedEvent"
+                MultiSelect="@_multiSelect"
+                Search="@Filter"
+                OnItemSelect="@OnItemSelect"
+                Commands="@SelectGridCommand"
+                OnCommand="@OnCommandSelect" />
+</MudStack>
+
+
+@code {
+    private IReadOnlyList<ProductRecord> _products = Array.Empty<ProductRecord>();
+
+    private SelectGridCommand[] SelectGridCommand = [
+        new SelectGridCommand("edit", "Edit"),
+        new SelectGridCommand("delete", "Delete"),
+        new SelectGridCommand("favorite", "Favorite"),
+    ];
+
+    private string? _search;
+    private bool _multiSelect = false;
+    private void OnMultiSelect() => _multiSelect = !_multiSelect;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadProducts();
+    }
+
+    private async Task LoadProducts()
+    {
+        var result = await _store.Products.List();
+        if (result.IsError())
+        {
+            _snackbar.Add($"Failed to load products: {result.Error}", Severity.Error);
+            return;
+        }
+
+        _products = result.Return();
+    }
+
+    private void OnRefresh()
+    {
+        _snackbar.Add($"OnRefresh", Severity.Info);
+    }
+
+    private void OnDelete()
+    {
+        _snackbar.Add($"OnDelete", Severity.Info);
+    }
+
+    private bool Filter(ProductRecord product)
+    {
+        if (_search.IsEmpty()) return true;
+
+        return product.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+            product.ProductKey.Contains(_search, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void OnSearch(string searchText) => _search = searchText;
+
+    private void OnItemSelect(string primaryKey)
+    {
+        _snackbar.Add($"Selected product with primary key: {primaryKey}", Severity.Info);
+        _nav.CreateBuilder().SetPath($"/product-edit/{primaryKey}").SetReturn().NavigateTo();
+    }
+
+    private void OnCommandSelect(GridCommandSelected commandSelected)
+    {
+        _snackbar.Add($"Command '{commandSelected.Command}' selected for product with primary key: {commandSelected.PrimaryKey}", Severity.Info);
+    }
+
+    private void OnSelectedItemChangedEvent(HashSet<ProductRecord> selectedItems)
+    {
+        _snackbar.Add($"Selected {selectedItems.Count} products", Severity.Info);
+    }
+
+}

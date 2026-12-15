@@ -1,4 +1,4 @@
-@typeparam TItem where TItem : class, IPrimaryKey
+@typeparam T where T : class, IPrimaryKey
 
 @if (Item is null)
 {
@@ -64,7 +64,7 @@
                     <MudTextField T="string"
                                   Label="@property.Title"
                                   Value="@FormatValue(property.GetValue(Item))"
-                                  HelperText="@property.Attribute.Description"
+                                  HelperText="@property.Editor?.Description"
                                   ReadOnly="true"
                                   Variant="Variant.Filled"
                                   ShrinkLabel="true" />
@@ -76,24 +76,36 @@
 </MudStack>
 
 @code {
-    [Parameter, EditorRequired] public TItem Item { get; set; } = null!;
-    [Parameter] public EventCallback<TItem> OnLookupOrCreate { get; set; }  // Identity fields entered, lookup existing or create new
-    [Parameter] public EventCallback<TItem> OnSave { get; set; }            // Save details
-    [Parameter] public EventCallback<TItem> OnChanged { get; set; }         // Any editable value changed
+    [Parameter, EditorRequired] public T Item { get; set; } = null!;
+    [Parameter] public EventCallback<T> OnLookupOrCreate { get; set; }  // Identity fields entered, lookup existing or create new
+    [Parameter] public EventCallback<T> OnSave { get; set; }            // Save details
+    [Parameter] public EventCallback<T> OnChanged { get; set; }         // Any editable value changed
 
-    private static readonly IReadOnlyList<ModelProperty> _identity = ModelPropertyTool.GetIdentityProperties<TItem>();
-    private static readonly IReadOnlyList<ModelProperty> _details = ModelPropertyTool.GetDetailProperties<TItem>();
-    private static readonly IReadOnlyList<ModelProperty> _displayOnly = ModelPropertyTool.GetDisplayOnlyProperties<TItem>();
+    private static readonly ModelPropertyCollection<T> _typeModels = new();
+    private static readonly IReadOnlyList<ModelProperty> _identity = _typeModels?.Identity ?? [];
+
+    private static readonly IReadOnlyList<ModelProperty> _details = _typeModels?.Editor
+        ?.Where(x => x.Identity is null || x.Editor?.Editor != ModelEditor.DisplayOnly).ToArray()
+        ?? [];
+
+    private static readonly IReadOnlyList<ModelProperty> _displayOnly = _details = _typeModels?.Editor
+        ?.Where(x => x.Identity is null && x.Editor?.Editor == ModelEditor.DisplayOnly).ToArray()
+        ?? [];
 
     private const string _dateTimeLocalFormat = "yyyy-MM-ddTHH:mm";
 
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+    }
+
     private RenderFragment RenderEditor(ModelProperty property) => __builder =>
     {
-        bool readOnly = !property.CanWrite;
-        bool required = property.Attribute.IsRequired;
-        string? helperText = property.Attribute.Description;
+        bool readOnly = !property.PropertyInfo.CanWrite;
+        bool required = property.Editor?.IsRequired ?? false;
+        string? helperText = property.Editor?.Description;
 
-        switch (property.Attribute.Editor)
+        switch (property.Editor?.Editor)
         {
             case ModelEditor.Checkbox:
                 <MudCheckBox T="bool"
@@ -142,7 +154,7 @@
             default:
                 <MudTextField T="string"
                               Label="@property.Title"
-                              InputType="@ToInputType(property.Attribute.Editor)"
+                              InputType="@ToInputType(property.Editor?.Editor)"
                               Value="@FormatValue(property.GetValue(Item))"
                               ValueChanged="@(v => SetValue(property, v))"
                               Required="@required"
@@ -158,23 +170,23 @@
 
     private async Task SetValue(ModelProperty property, object? value)
     {
-        if (!property.CanWrite) return;
+        if (!property.PropertyInfo.CanWrite) return;
 
-        property.SetValue(Item, ConvertTo(value, property.PropertyType));
+        property.SetValue(Item, ConvertTo(value, property.PropertyInfo.PropertyType));
         await OnChanged.InvokeAsync(Item);
     }
 
     private bool IsIdentityValid() => _identity.All(IsRequiredSatisfied);
     private bool IsDetailValid() => _details.All(IsRequiredSatisfied);
 
-    private bool IsRequiredSatisfied(ModelProperty property) => !property.Attribute.IsRequired || property.GetValue(Item) switch
+    private bool IsRequiredSatisfied(ModelProperty property) => !(property.Editor?.IsRequired ?? false) || property.GetValue(Item) switch
     {
         null => false,
-        string s => !string.IsNullOrWhiteSpace(s),
+        string s => s.IsEmpty(),
         _ => true,
     };
 
-    private static InputType ToInputType(ModelEditor editor) => editor switch
+    private static InputType ToInputType(ModelEditor? editor) => editor switch
     {
         ModelEditor.Email => InputType.Email,
         ModelEditor.Phone => InputType.Telephone,

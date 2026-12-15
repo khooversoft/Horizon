@@ -1,0 +1,42 @@
+﻿@page "/product-edit/{productkey}"
+@inject ISnackbar _snackbar;
+@inject NavigationManager _nav;
+@inject ContractCoreStore _store;
+
+@if (_product is not null)
+{
+    <ModelEditForm T="ProductRecord" Item="@_product" OnLookupOrCreate="@OnLookupOrCreate" OnSave="@OnSave" OnChanged="@OnChange" />
+}
+
+@code {
+    [Parameter] public string productkey { get; set; } = null!;
+
+    private ProductRecord? _product;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var result = await _store.Products.Get(productkey);
+        if (result.IsError())
+        {
+            _snackbar.Add($"Failed to load product: {result.Error}", Severity.Error);
+            return;
+        }
+
+        _product = result.Return();
+    }
+
+    private void OnLookupOrCreate(ProductRecord product)
+    {
+        _snackbar.Add($"OnLookupOrCreate: {product.Name}", Severity.Info);
+    }
+
+    private void OnSave(ProductRecord product)
+    {
+        _snackbar.Add($"OnSave: {product.Name}", Severity.Info);
+    }
+
+    private void OnChange(ProductRecord product)
+    {
+        _snackbar.Add($"OnChange: {product.Name}", Severity.Info);
+    }
+}

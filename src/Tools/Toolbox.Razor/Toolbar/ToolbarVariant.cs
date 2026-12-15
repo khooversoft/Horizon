@@ -32,4 +32,5 @@ public enum ToolbarVariant
     Yes,
     No,
     AllCollapse,
+    MultiSelect,
 }

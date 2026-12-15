@@ -1,103 +1,85 @@
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Reflection;
 using System.Text;
+using Toolbox.Extensions;
 using Toolbox.Tools;
+using Toolbox.Types;
 
 namespace Toolbox.Data;
+
+
+/// <summary>
+/// Provides model properties and grid properties for a specified type.
+/// </summary>
+/// <typeparam name="T">The type whose model properties are collected.</typeparam>
+public class ModelPropertyCollection<T>
+{
+    private static IReadOnlyList<ModelProperty> _properties = ModelPropertyTool.GetModelProperties<T>();
+
+    public IReadOnlyList<ModelProperty> Grid => _properties.Where(x => x.Grid is not null).OrderBy(x => x.Grid.NotNull().Order).ToArray();
+    public IReadOnlyList<ModelProperty> Identity => _properties.Where(x => x.Identity is not null).ToArray();
+    public IReadOnlyList<ModelProperty> Editor => _properties.Where(x => x.Editor is not null).ToArray();
+}
+
 
 /// <summary>
 /// Property on a model that is decorated with <see cref="ModelAttribute"/>
 /// </summary>
 public sealed class ModelProperty
 {
-    public ModelProperty(PropertyInfo propertyInfo, ModelAttribute attribute)
+    private static FrozenSet<string> _validAttributes = new[]
+    {
+        typeof(ModelIdentityAttribute).Name,
+        typeof(ModelTitleAttribute).Name,
+        typeof(ModelEditorAttribute).Name,
+        typeof(ModelGridAttribute).Name
+    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    public ModelProperty(PropertyInfo propertyInfo, IEnumerable<Attribute> attribute)
     {
         PropertyInfo = propertyInfo.NotNull();
-        Attribute = attribute.NotNull();
-        Title = ToTitle(propertyInfo.Name);
+        Map.AddRange(attribute.Where(x => _validAttributes.Contains(x.GetType().Name)));
     }
 
     public PropertyInfo PropertyInfo { get; }
-    public ModelAttribute Attribute { get; }
-    public string Name => PropertyInfo.Name;
-    public string Title { get; }
-    public Type PropertyType => PropertyInfo.PropertyType;
-    public bool CanWrite => PropertyInfo.CanWrite && PropertyInfo.SetMethod?.IsPublic == true;
+    public PropertyMap Map { get; } = new PropertyMap(StringComparer.OrdinalIgnoreCase);
+    public ModelIdentityAttribute? Identity => Map.TryGetValue<ModelIdentityAttribute>(out var modelIdentity) ? modelIdentity : null;
+    public ModelTitleAttribute? TitleAttribute => Map.TryGetValue<ModelTitleAttribute>(out var modelTitle) ? modelTitle : null;
+    public ModelEditorAttribute? Editor => Map.TryGetValue<ModelEditorAttribute>(out var modelEditor) ? modelEditor : null;
+    public ModelGridAttribute? Grid => Map.TryGetValue<ModelGridAttribute>(out var modelGrid) ? modelGrid : null;
+
+    public string Title => Map.TryGetValue<ModelTitleAttribute>(out var modelTitle) && modelTitle.Title.IsNotEmpty()
+        ? modelTitle.Title
+        : StringTool.WordBreakToString(PropertyInfo.Name);
 
     public object? GetValue(object item) => PropertyInfo.GetValue(item.NotNull());
-    public void SetValue(object item, object? value) => PropertyInfo.SetValue(item.NotNull(), value);
 
-    // "FirstName" -> "First Name"
-    private static string ToTitle(string name)
+    public string GetValueFormatted(object item)
     {
-        var sb = new StringBuilder(name.Length + 4);
-        for (int i = 0; i < name.Length; i++)
+        var value =  PropertyInfo.GetValue(item.NotNull());
+
+        if( Editor?.Editor == ModelEditor.MoneyMD2 && value is int cents)
         {
-            if (i > 0 && char.IsUpper(name[i]) && !char.IsUpper(name[i - 1])) sb.Append(' ');
-            sb.Append(name[i]);
+            return (cents / 100.0).ToString("C2");
         }
 
-        return sb.ToString();
+        return value?.ToString() ?? string.Empty;
     }
+
+    public void SetValue(object item, object? value) => PropertyInfo.SetValue(item.NotNull(), value);
 }
 
 public static class ModelPropertyTool
 {
-    private static readonly ConcurrentDictionary<Type, IReadOnlyList<ModelProperty>> _cache = new();
-
     /// <summary>
     /// All public instance properties marked with <see cref="ModelAttribute"/>, in declaration order
     /// </summary>
-    public static IReadOnlyList<ModelProperty> GetModelProperties(Type type) => _cache.GetOrAdd(type.NotNull(), t => t
+    public static IReadOnlyList<ModelProperty> GetModelProperties<T>() => typeof(T)
         .GetProperties(BindingFlags.Public | BindingFlags.Instance)
         .Where(x => x.CanRead && x.GetIndexParameters().Length == 0)
-        .Select(x => (Property: x, Attribute: x.GetCustomAttribute<ModelAttribute>(inherit: true)))
-        .Where(x => x.Attribute is not null)
-        .OrderBy(x => x.Property.MetadataToken)
-        .Select(x => new ModelProperty(x.Property, x.Attribute!))
-        .ToArray());
-
-    public static IReadOnlyList<ModelProperty> GetModelProperties<T>() => GetModelProperties(typeof(T));
-
-    /// <summary>
-    /// Grid columns, properties with HeaderNum >= 0 ordered by HeaderNum
-    /// </summary>
-    public static IReadOnlyList<ModelProperty> GetHeaderProperties<T>() => GetModelProperties<T>()
-        .Where(x => x.Attribute.HeaderNum >= 0)
-        .OrderBy(x => x.Attribute.HeaderNum)
-        .ToArray();
-
-    /// <summary>
-    /// Identity properties used to lookup or create a record
-    /// </summary>
-    public static IReadOnlyList<ModelProperty> GetIdentityProperties<T>() => GetModelProperties<T>()
-        .Where(x => x.Attribute.IsIdentity && x.Attribute.Editor != ModelEditor.None)
-        .ToArray();
-
-    /// <summary>
-    /// Editable detail properties (not identity, not display only)
-    /// </summary>
-    public static IReadOnlyList<ModelProperty> GetDetailProperties<T>() => GetModelProperties<T>()
-        .Where(x => !x.Attribute.IsIdentity && x.Attribute.Editor is not (ModelEditor.None or ModelEditor.DisplayOnly))
-        .ToArray();
-
-    /// <summary>
-    /// Read-only properties
-    /// </summary>
-    public static IReadOnlyList<ModelProperty> GetDisplayOnlyProperties<T>() => GetModelProperties<T>()
-        .Where(x => !x.Attribute.IsIdentity && x.Attribute.Editor == ModelEditor.DisplayOnly)
-        .ToArray();
-
-    /// <summary>
-    /// Get value of the property with the specified HeaderNum, null if not found
-    /// </summary>
-    public static object? GetHeader<T>(this T item, int headerNum) where T : class
-    {
-        item.NotNull();
-
-        ModelProperty? property = GetModelProperties(item.GetType())
-            .FirstOrDefault(x => x.Attribute.HeaderNum == headerNum);
-
-        return property?.GetValue(item);
-    }
+        .Select(x => new ModelProperty(
+            x,
+            x.GetCustomAttributes(inherit: true).OfType<Attribute>())
+        ).ToArray();
 }
