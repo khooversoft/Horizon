@@ -1,11 +1,12 @@
 ﻿@inject ContractCoreStore _store;
 @inject ISnackbar _snackbar;
 @inject NavigationManager _nav;
+@inject IDialogService _dialog;
 
 <MudStack Spacing="2">
     <Toolbar Elevation="0">
         <ToolbarButton Variant="ToolbarVariant.Refresh" OnClick="OnRefresh" />
-        <ToolbarButton Variant="ToolbarVariant.Delete" OnClick="OnDelete" Disabled="@(!_multiSelect)" />
+        <ToolbarButton Variant="ToolbarVariant.Delete" OnClick="OnDelete" Disabled="@(!_multiSelect || _selectedItems.Count == 0)" />
         <ToolbarSpacer />
         <ToolbarButton Variant="ToolbarVariant.MultiSelect" OnClick="OnMultiSelect" ButtonSelected="@_multiSelect" />
         <ToolbarSearch OnClick="OnSearch" />
@@ -13,11 +14,11 @@
 
     <SelectGrid T="ProductRecord"
                 Items="@_products"
+                Schema="@ProductRecordTool.Schema"
                 OnSelectedItemsChanged="@OnSelectedItemChangedEvent"
                 MultiSelect="@_multiSelect"
                 Search="@Filter"
                 OnItemSelect="@OnItemSelect"
-                Commands="@SelectGridCommand"
                 OnCommand="@OnCommandSelect" />
 </MudStack>
 
@@ -25,15 +26,21 @@
 @code {
     private IReadOnlyList<ProductRecord> _products = Array.Empty<ProductRecord>();
 
-    private SelectGridCommand[] SelectGridCommand = [
-        new SelectGridCommand("edit", "Edit"),
-        new SelectGridCommand("delete", "Delete"),
-        new SelectGridCommand("favorite", "Favorite"),
-    ];
-
     private string? _search;
     private bool _multiSelect = false;
-    private void OnMultiSelect() => _multiSelect = !_multiSelect;
+    private HashSet<ProductRecord> _selectedItems = new();
+
+    private void OnMultiSelect()
+    {
+        _multiSelect = !_multiSelect;
+        _selectedItems = new();
+    }
+
+    private void OnSelectedItemChangedEvent(HashSet<ProductRecord> selectedItems) => _selectedItems = selectedItems;
+    private async Task OnRefresh() => await LoadProducts();
+    private void OnSearch(string searchText) => _search = searchText;
+    private void OnItemSelect(string primaryKey) => NavigateToEdit(primaryKey);
+    private void NavigateToEdit(string productKey) => _nav.CreateBuilder().SetPath($"/product-edit/{productKey}").SetReturn().NavigateTo();
 
     protected override async Task OnParametersSetAsync()
     {
@@ -50,16 +57,7 @@
         }
 
         _products = result.Return();
-    }
-
-    private void OnRefresh()
-    {
-        _snackbar.Add($"OnRefresh", Severity.Info);
-    }
-
-    private void OnDelete()
-    {
-        _snackbar.Add($"OnDelete", Severity.Info);
+        _selectedItems = _selectedItems.Where(x => _products.Contains(x)).ToHashSet();
     }
 
     private bool Filter(ProductRecord product)
@@ -70,22 +68,74 @@
             product.ProductKey.Contains(_search, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void OnSearch(string searchText) => _search = searchText;
-
-    private void OnItemSelect(string primaryKey)
+    private async Task OnDelete()
     {
-        _snackbar.Add($"Selected product with primary key: {primaryKey}", Severity.Info);
-        _nav.CreateBuilder().SetPath($"/product-edit/{primaryKey}").SetReturn().NavigateTo();
+        var items = _selectedItems.Where(x => x.ProductId.HasValue).ToArray();
+        if (items.Length == 0)
+        {
+            _snackbar.Add("No products selected", Severity.Warning);
+            return;
+        }
+
+        if (!await ConfirmDelete(items.Length == 1 ? $"Delete product '{items[0].Name}'?" : $"Delete {items.Length} selected products?")) return;
+
+        int deleted = 0;
+        foreach (var item in items)
+        {
+            if (await DeleteProduct(item)) deleted++;
+        }
+
+        if (deleted > 0) _snackbar.Add($"Deleted {deleted} of {items.Length} product(s)", Severity.Success);
+        await LoadProducts();
     }
 
-    private void OnCommandSelect(GridCommandSelected commandSelected)
+    private async Task OnCommandSelect(GridCommandSelected commandSelected)
     {
-        _snackbar.Add($"Command '{commandSelected.Command}' selected for product with primary key: {commandSelected.PrimaryKey}", Severity.Info);
+        var product = _products.FirstOrDefault(x => x.ProductId == commandSelected.PrimaryKey);
+        if (product is null)
+        {
+            _snackbar.Add($"Product with id {commandSelected.PrimaryKey} not found", Severity.Warning);
+            return;
+        }
+
+        switch (commandSelected.Command)
+        {
+            case "edit":
+                NavigateToEdit(product.ProductKey);
+                break;
+
+            case "delete":
+                if (!await ConfirmDelete($"Delete product '{product.Name}'?")) return;
+                if (await DeleteProduct(product)) _snackbar.Add($"Deleted product '{product.Name}'", Severity.Success);
+                await LoadProducts();
+                break;
+
+            case "favorite":
+                // CustomerFavorites requires a customer id, which is not yet available in this context
+                _snackbar.Add($"Favorites are not yet supported for product '{product.Name}'", Severity.Info);
+                break;
+
+            default:
+                _snackbar.Add($"Unknown command '{commandSelected.Command}'", Severity.Warning);
+                break;
+        }
     }
 
-    private void OnSelectedItemChangedEvent(HashSet<ProductRecord> selectedItems)
+    private async Task<bool> ConfirmDelete(string message)
     {
-        _snackbar.Add($"Selected {selectedItems.Count} products", Severity.Info);
+        bool? result = await _dialog.ShowMessageBoxAsync("Delete", message, yesText: "Delete", cancelText: "Cancel");
+        return result == true;
     }
 
+    private async Task<bool> DeleteProduct(ProductRecord product)
+    {
+        var result = await _store.Products.Delete(product.ProductId.NotNull().Value);
+        if (result.IsError())
+        {
+            _snackbar.Add($"Failed to delete product '{product.Name}': {result.Error}", Severity.Error);
+            return false;
+        }
+
+        return true;
+    }
 }

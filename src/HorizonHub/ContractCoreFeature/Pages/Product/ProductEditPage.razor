@@ -1,42 +1,125 @@
-﻿@page "/product-edit/{productkey}"
+@page "/product-edit"
+@page "/product-edit/{productkey}"
 @inject ISnackbar _snackbar;
 @inject NavigationManager _nav;
+@inject IDialogService _dialog;
 @inject ContractCoreStore _store;
 
-@if (_product is not null)
-{
-    <ModelEditForm T="ProductRecord" Item="@_product" OnLookupOrCreate="@OnLookupOrCreate" OnSave="@OnSave" OnChanged="@OnChange" />
-}
+<MudStack Spacing="2">
+    <Toolbar Elevation="0">
+        <ToolbarButton Variant="ToolbarVariant.ArrowBack" OnClick="OnBack" />
+        <ToolbarButton Variant="ToolbarVariant.Save" OnClick="OnSave" Disabled="@(_product is null || !_isDirty)" />
+        <ToolbarButton Variant="ToolbarVariant.Refresh" OnClick="OnRefresh" />
+        <ToolbarButton Variant="ToolbarVariant.Delete" OnClick="OnDelete" Disabled="@(_product?.ProductId is null)" />
+    </Toolbar>
+
+    @if (_product is not null)
+    {
+        <ModelEditForm T="ProductRecord" Title="Product" SubTitle="Product Detail Maintenance" Item="@_product" Schema="@ProductRecordTool.Schema" OnChanged="@OnChange" />
+    }
+</MudStack>
 
 @code {
-    [Parameter] public string productkey { get; set; } = null!;
+    [Parameter] public string? productkey { get; set; }
 
     private ProductRecord? _product;
+    private bool _isDirty;
+
+    private bool IsNew => productkey.IsEmpty();
 
     protected override async Task OnParametersSetAsync()
     {
-        var result = await _store.Products.Get(productkey);
+        await LoadProduct();
+    }
+
+    private async Task OnRefresh()
+    {
+        if (_isDirty && !await Confirm("Refresh", "Discard unsaved changes?", "Discard")) return;
+        await LoadProduct();
+    }
+
+    private async Task LoadProduct()
+    {
+        _isDirty = false;
+
+        if (IsNew)
+        {
+            _product = new ProductRecord();
+            return;
+        }
+
+        var result = await _store.Products.Get(productkey.NotEmpty());
         if (result.IsError())
         {
-            _snackbar.Add($"Failed to load product: {result.Error}", Severity.Error);
+            _product = null;
+            _snackbar.Add($"Failed to load product '{productkey}': {result.Error}", Severity.Error);
             return;
         }
 
         _product = result.Return();
     }
 
-    private void OnLookupOrCreate(ProductRecord product)
+    private void OnChange(ProductRecord product) => _isDirty = true;
+
+    private async Task OnSave()
     {
-        _snackbar.Add($"OnLookupOrCreate: {product.Name}", Severity.Info);
+        if (_product is null) return;
+
+        var validation = _product.Validate();
+        if (validation.IsError())
+        {
+            _snackbar.Add($"Product is not valid: {validation.Error}", Severity.Warning);
+            return;
+        }
+
+        var result = await _store.Products.Save(_product);
+        if (result.IsError())
+        {
+            _snackbar.Add($"Failed to save product '{_product.Name}': {result.Error}", Severity.Error);
+            return;
+        }
+
+        _snackbar.Add($"Saved product '{_product.Name}'", Severity.Success);
+        _isDirty = false;
+
+        if (IsNew)
+        {
+            // Switch to edit mode for the new product, keeping the return url
+            _nav.NavigateTo(_nav.ReplaceUrl($"/product-edit/{Uri.EscapeDataString(_product.ProductKey)}"), replace: true);
+            return;
+        }
+
+        await LoadProduct();
     }
 
-    private void OnSave(ProductRecord product)
+    private async Task OnDelete()
     {
-        _snackbar.Add($"OnSave: {product.Name}", Severity.Info);
+        if (_product?.ProductId is not long productId) return;
+        if (!await Confirm("Delete", $"Delete product '{_product.Name}'?", "Delete")) return;
+
+        var result = await _store.Products.Delete(productId);
+        if (result.IsError())
+        {
+            _snackbar.Add($"Failed to delete product '{_product.Name}': {result.Error}", Severity.Error);
+            return;
+        }
+
+        _snackbar.Add($"Deleted product '{_product.Name}'", Severity.Success);
+        _isDirty = false;
+        NavigateBack();
     }
 
-    private void OnChange(ProductRecord product)
+    private async Task OnBack()
     {
-        _snackbar.Add($"OnChange: {product.Name}", Severity.Info);
+        if (_isDirty && !await Confirm("Unsaved changes", "Discard unsaved changes?", "Discard")) return;
+        NavigateBack();
+    }
+
+    private void NavigateBack() => _nav.NavigateTo(_nav.GetReturnUrlFromUri() ?? "/product-feature/products");
+
+    private async Task<bool> Confirm(string title, string message, string yesText)
+    {
+        bool? result = await _dialog.ShowMessageBoxAsync(title, message, yesText: yesText, cancelText: "Cancel");
+        return result == true;
     }
 }

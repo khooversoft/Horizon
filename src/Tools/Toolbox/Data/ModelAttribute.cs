@@ -5,22 +5,6 @@ using Toolbox.Tools;
 
 namespace Toolbox.Data;
 
-public enum ModelEditor
-{
-    None,                           // Not displayed
-    DisplayOnly,                    // Display only, not editable
-    Text,                           // Text
-    Email,                          // Email format
-    Phone,                          // Phone format
-    Password,                       // Password format
-    Date,                           // Date only format
-    DateTime,                       // DateTime format
-    Number,                         // Number format
-    Checkbox,                       // Check property
-    MoneyMD2,                       // Money format with 2 decimal places
-    DropDown,                      // Drop down list
-}
-
 //public class ModelAttribute : Attribute
 //{
 //    // Property is an identity, single key that its value can read from the store
