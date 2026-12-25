@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Configuration;
 using Toolbox.Tools;
 using Toolbox.Types;
@@ -27,6 +28,9 @@ public static class SerializationExtensions
             }
         };
     }
+
+    [DebuggerStepThrough]
+    public static JsonNode? ToJsonNode<T>(this T subject) => Json.Default.SerializeToNode(subject);
 
     [DebuggerStepThrough]
     public static T ToObject<T>(this object? source)

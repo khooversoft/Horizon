@@ -33,7 +33,7 @@ public class ModelSchemaBindTests
             {
                 Title = "Details",
                 Elements = [
-                    new InputElement(TypeTool<TestModel>.IdentityOf((TestModel x) => x.Name), "width: 50%"),
+                    new InputElement(TypeTool<TestModel>.IdentityOf((TestModel x) => x.Name), style: "width: 50%"),
                     new InputElement(TypeTool<TestModel>.IdentityOf((TestModel x) => x.PriceCents)),
                     new InputElement(TypeTool<TestModel>.IdentityOf((TestModel x) => x.Status)) { IsReadOnly = true },
                     new InputElement(TypeTool<TestModel>.IdentityOf((TestModel x) => x.CreatedUtc)),

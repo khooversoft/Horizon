@@ -31,6 +31,17 @@ public static class Startup
         return services;
     }
 
+    public static IServiceCollection AddBlobStore(this IServiceCollection services, BlobStoreOption blobStoreOption)
+    {
+        blobStoreOption.NotNull();
+        blobStoreOption.Validate().ThrowOnError("Invalid BlobStoreOption");
+
+        services.AddSingleton(blobStoreOption);
+        services.AddSingleton<BlobStore>();
+
+        return services;
+    }
+
     public static IServiceCollection AddDatalakeFileStore(this IServiceCollection services, string storeName, DatalakeOption datalakeOption)
     {
         services.NotNull();

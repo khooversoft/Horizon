@@ -1,15 +1,9 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using CivillyInsane.sdk.Actors;
-using CivillyInsane.sdk.Application;
+﻿using CivillyInsane.sdk.Actors;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.StaticFiles;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Toolbox.Data;
 using Toolbox.Tools;
 using Toolbox.Types;
 

@@ -1,3 +1,4 @@
+using Toolbox.Data;
 using Toolbox.Tools;
 using Toolbox.Types;
 
@@ -10,11 +11,23 @@ public record ProductImageRecord
 {
     public long? ProductImageId { get; set; }
     public long ProductId { get; set; }
-    public string? ProductKey { get; set; }
+    public string ProductKey { get; set; } = null!;
     public long ImageId { get; set; }
+
+    [ModelTitle(Title = "Image Key", Description = "The unique key for the image")]
+    [ModelEditor(IsRequired = true, Order = 0, MaxLength = 50)]
     public string? ImageKey { get; set; }
-    public string? DatalakePath { get; set; }
+
+    [ModelTitle(Title = "Image Blob Path", Description = "The path to the image blob")]
+    [ModelEditor(IsRequired = true, Order = 0, MaxLength = 50)]
+    public string? ImageBlobPath { get; set; }
+
+    [ModelTitle(Title = "Content Type", Description = "The MIME type of the image")]
+    [ModelEditor(IsRequired = true, Order = 0, MaxLength = 50)]
     public string? ContentType { get; set; }
+
+    [ModelTitle(Title = "Alt Text", Description = "The alternative text for the image")]
+    [ModelEditor(IsRequired = true, Order = 0, MaxLength = 50)]
     public string? AltText { get; set; }
 
     public static IValidator<ProductImageRecord> Validator { get; } = new Validator<ProductImageRecord>()

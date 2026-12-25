@@ -1,0 +1,62 @@
+﻿@typeparam T where T : class, IPrimaryKey
+
+<MudPaper Width="50%" Elevation="2">
+    <MudTreeView Items="@TreeItems" Hover="true" Dense="true">
+        <ItemTemplate Context="item">
+            <MudTreeViewItem Items="@item.Children" Icon="@item.Icon">
+                <BodyContent>
+                    <MudStack Row="true" Style="width:100%">
+                        <MudText >@(item.Text)</MudText>
+                        <MudSpacer />
+                        <MudIconButton Icon="@Icons.Material.Outlined.Edit" Size="Size.Small" Color="Color.Inherit" />
+                        <MudIconButton Icon="@Icons.Material.Outlined.Delete" Size="Size.Small" Color="Color.Inherit" />
+                    </MudStack>
+                </BodyContent>
+            </MudTreeViewItem>
+        </ItemTemplate>
+    </MudTreeView>
+</MudPaper>
+
+@code {
+    [Parameter] public T Item { get; set; } = null!;
+
+    private List<TreeItemData<string>> TreeItems { get; set; } = [];
+
+    public class TreeItemData : TreeItemData<string>
+    {
+        public TreeItemData(string text, string icon) : base(text)
+        {
+            Text = text;
+            Icon = icon;
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        TreeItems.Add(new TreeItemData(".github", Icons.Custom.Brands.GitHub));
+        TreeItems.Add(new TreeItemData(".vscode", Icons.Custom.Brands.MicrosoftVisualStudio));
+        TreeItems.Add(new TreeItemData("content", Icons.Custom.FileFormats.FileDocument));
+        TreeItems.Add(new TreeItemData("src", Icons.Custom.FileFormats.FileCode)
+        {
+            Children = [
+                    new TreeItemData("MudBlazor", Icons.Custom.Brands.MudBlazor),
+                    new TreeItemData("MudBlazor.Docs", Icons.Custom.FileFormats.FileDocument) {
+                        Children = [
+                            new TreeItemData("_Imports.razor", Icons.Material.Outlined.AlternateEmail),
+                            new TreeItemData("compilerconfig.json", Icons.Custom.FileFormats.FileImage),
+                            new TreeItemData("MudBlazor.Docs.csproj", Icons.Custom.Brands.MicrosoftVisualStudio),
+                            new TreeItemData("NewFilesToBuild.txt", Icons.Custom.FileFormats.FileDocument)
+                        ]
+                    },
+
+                    new TreeItemData("MudBlazor.Docs.Client", Icons.Material.Outlined.Folder),
+                    new TreeItemData("MudBlazor.Docs.Compiler", Icons.Material.Outlined.Folder),
+                    new TreeItemData("MudBlazor.Docs.Server", Icons.Material.Outlined.Folder),
+                    new TreeItemData("MudBlazor.UnitTests", Icons.Material.Outlined.Folder),
+                    new TreeItemData(".editorconfig", Icons.Custom.FileFormats.FileCode),
+                    new TreeItemData("MudBlazor.sln", Icons.Custom.Brands.MicrosoftVisualStudio)
+                ]
+        });
+        TreeItems.Add(new TreeItemData("History", Icons.Material.Outlined.Folder));
+    }
+}

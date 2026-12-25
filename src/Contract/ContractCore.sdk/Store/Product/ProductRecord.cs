@@ -1,10 +1,8 @@
-using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json.Serialization;
 using Toolbox.Data;
+using Toolbox.Extensions;
 using Toolbox.Tools;
 using Toolbox.Types;
-using Toolbox.Razor.Editor;
-using Toolbox.Extensions;
 
 namespace ContractCore.sdk;
 
@@ -14,14 +12,44 @@ public record ProductRecord : IPrimaryKey
     public string PrimaryKey => ProductKey;
 
     public long? ProductId { get; set; }
+
+    [ModelTitle(Title = "Product Key", Description = "The unique key for the product")]
+    [ModelEditor(IsRequired = true, Order = 0, MaxLength = 50)]
     public string ProductKey { get; set; } = null!;
+
+    [ModelTitle(Title = "Name", Description = "The name of the product")]
+    [ModelEditor(IsRequired = true, Order = 1, MaxLength = 50)]
     public string Name { get; set; } = null!;
+
+    [ModelTitle(Title = "Description", Description = "The description of the product")]
+    [ModelEditor(IsRequired = false, Order = 2, MaxLength = 100)]
     public string? Description { get; set; }
+
+    [ModelTitle(Title = "Base Price", Description = "The base price of the product in cents")]
+    [ModelEditor(IsRequired = true, Order = 3)]
     public int BasePriceCents { get; set; }
+
+    [ModelTitle(Title = "Currency Code", Description = "The currency code for the product price")]
+    [ModelEditor(IsRequired = true, Order = 4, Options = new[] { "USD", "EUR", "GBP", "JPY", "CAD", "AUD" })]
     public string CurrencyCode { get; set; } = "USD";
+
+    [ModelTitle(Title = "Status", Description = "The status of the product")]
+    [ModelEditor(IsRequired = true, Order = 5)]
     public ProductStatus Status { get; set; } = ProductStatus.Draft;
+
+    [ModelTitle(Title = "Created UTC", Description = "The UTC date and time when the product was created")]
+    [ModelEditor(IsReadOnly = true, Order = 6)]
     public DateTime CreatedUtc { get; set; }
+
+    [ModelTitle(Title = "Modified UTC", Description = "The UTC date and time when the product was last modified")]
+    [ModelEditor(IsReadOnly = true, Order = 7)]
     public DateTime ModifiedUtc { get; set; }
+
+    [ModelTitle(Title = "Images", Description = "The images of the product")]
+    [ModelEditor(Order = 8)]
+    public IReadOnlyList<ProductImageRecord> Images { get; set; } = [];
+
+
     public string? JsonData { get; set; }
 
     public static IValidator<ProductRecord> Validator { get; } = new Validator<ProductRecord>()

@@ -1,4 +1,5 @@
-﻿@inject ContractCoreStore _store;
+﻿@using Toolbox.Razor.Schema
+@inject ContractCoreStore _store;
 @inject ISnackbar _snackbar;
 @inject NavigationManager _nav;
 @inject IDialogService _dialog;
@@ -12,7 +13,8 @@
         <ToolbarSearch OnClick="OnSearch" />
     </Toolbar>
 
-    <SelectGrid T="ProductRecord"
+<SchemaEditor T="ProductRecord" />
+@*     <SelectGrid T="ProductRecord"
                 Items="@_products"
                 Schema="@ProductRecordTool.Schema"
                 OnSelectedItemsChanged="@OnSelectedItemChangedEvent"
@@ -20,7 +22,7 @@
                 Search="@Filter"
                 OnItemSelect="@OnItemSelect"
                 OnCommand="@OnCommandSelect" />
-</MudStack>
+ *@</MudStack>
 
 
 @code {

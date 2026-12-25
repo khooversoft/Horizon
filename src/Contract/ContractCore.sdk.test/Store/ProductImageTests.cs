@@ -27,7 +27,7 @@ public class ProductImageTests
             ProductKey = product.ProductKey,
             ImageId = image.ImageId!.Value,
             ImageKey = image.ImageKey,
-            DatalakePath = image.DatalakePath,
+            ImageBlobPath = image.DatalakePath,
             ContentType = image.ContentType,
             AltText = image.AltText,
         });
@@ -63,7 +63,7 @@ public class ProductImageTests
         read.ProductId.Be(product.ProductId!.Value);
         read.ImageId.Be(newImage.ImageId!.Value);
         read.ImageKey.Be(newImage.ImageKey);
-        read.DatalakePath.Be(newImage.DatalakePath);
+        read.ImageBlobPath.Be(newImage.DatalakePath);
 
         (await host.Store.Images.Get(link.ImageId)).BeOk();
     }

@@ -1,3 +1,6 @@
+using CivillyInsane.sdk;
+using CivillyInsane.sdk.Actors;
+using CivillyInsane.sdk.Services;
 using CivillyInsaneWeb.Components;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.Identity.Web;
@@ -8,9 +11,6 @@ using Toolbox.Data;
 using Toolbox.Extensions;
 using Toolbox.Tools;
 using Toolbox.Types;
-using CivillyInsane.sdk;
-using CivillyInsane.sdk.Actors;
-using CivillyInsane.sdk.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 

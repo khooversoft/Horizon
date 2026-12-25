@@ -5,6 +5,7 @@ public enum ModelEditor
     None,                           // Not displayed
     DisplayOnly,                    // Display only, not editable
     Text,                           // Text
+    TextBox,                        // Multi-line Text
     Email,                          // Email format
     Phone,                          // Phone format
     Password,                       // Password format

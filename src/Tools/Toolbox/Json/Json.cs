@@ -86,6 +86,7 @@ public class Json
 
     public T? Deserialize<T>(string subject) => JsonSerializer.Deserialize<T>(subject, JsonSerializerOptions);
     public string Serialize<T>(T subject) => JsonSerializer.Serialize(subject, JsonSerializerOptions);
+    public JsonNode? SerializeToNode<T>(T subject) => JsonSerializer.SerializeToNode(subject);
     public string SerializePascal<T>(T subject) => JsonSerializer.Serialize(subject, PascalOptions);
     public string SerializeFormat<T>(T subject) => JsonSerializer.Serialize(subject, JsonSerializerFormatOption);
     public string SerializeDefault<T>(T subject) => JsonSerializer.Serialize(subject);
