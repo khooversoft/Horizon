@@ -5,6 +5,31 @@ using Toolbox.Tools;
 
 namespace Toolbox.Types;
 
+/// <summary>
+/// Represents a node with a value, an optional parent, and an ordered, mutable list of children.
+/// <para>
+/// A root has no parent; a leaf has no children. The default constructor creates a root with the default value of
+/// <typeparamref name="T"/>. A constructor supplied with a parent sets the parent reference but does not add the node
+/// to that parent's children.
+/// </para>
+/// <para>
+/// <c>Add(value)</c> creates and adds a child with this node as its parent. <c>Add(node)</c> adds a shallow copy of the
+/// supplied node with this node as its parent. <c>WithParent</c> similarly creates a shallow copy but does not add it to
+/// the parent. Both copies have a new child list containing the original child references; those children's parent
+/// references are not changed. The constructor accepting children also copies the list without changing those references.
+/// </para>
+/// <para>
+/// <c>Remove()</c> removes this node from its parent's child list and clears its parent reference; it requires a non-null
+/// parent. Enumeration visits only the immediate children, in list order. The <c>+</c> operator adds a value and returns
+/// the original node; unary <c>-</c> removes the node and returns it.
+/// </para>
+/// <para>
+/// <see cref="Children"/> is directly mutable. Callers are responsible for maintaining consistent parent-child
+/// relationships and avoiding cycles, especially when sharing children through shallow copies. Concurrent access and
+/// mutation require external synchronization.
+/// </para>
+/// </summary>
+/// <typeparam name="T">The type of value stored in the node.</typeparam>
 [DebuggerDisplay("Value={Value}, IsRoot={IsRoot}, IsLeaf={IsLeaf}")]
 public class TreeNode<T> : IEnumerable<TreeNode<T>>
 {

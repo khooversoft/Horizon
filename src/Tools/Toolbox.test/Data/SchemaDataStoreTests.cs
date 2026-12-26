@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json.Serialization;
 using Toolbox.Data;
 using Toolbox.Tools;
@@ -20,6 +21,10 @@ public class SchemaDataStoreTests
         [ModelTitle(Title = "Alt Text")]
         [ModelEditor(Order = 1)]
         public string? AltText { get; set; }
+
+        [ModelTitle(Title = "Image Tags")]
+        [ModelEditor(Order = 2)]
+        public List<string> Tags { get; set; } = [];
     }
 
     private record Product
@@ -85,10 +90,44 @@ public class SchemaDataStoreTests
         public Node? Next { get; set; }
     }
 
+    private record Category
+    {
+        [ModelTitle(Title = "Name")]
+        [ModelEditor(Order = 0)]
+        public string? Name { get; set; }
+
+        [ModelTitle(Title = "Children")]
+        [ModelEditor(Order = 1)]
+        public List<Category> Children { get; set; } = [];
+    }
+
+    private record Owner
+    {
+        [ModelTitle(Title = "Pet")]
+        public Pet? Pet { get; set; }
+    }
+
+    private record Pet
+    {
+        [ModelTitle(Title = "Name")]
+        [ModelEditor(Order = 0)]
+        public string? Name { get; set; }
+
+        [ModelTitle(Title = "Owner")]
+        [ModelEditor(Order = 1)]
+        public Owner? Owner { get; set; }
+    }
+
     private record Lookup
     {
         [ModelTitle(Title = "Values")]
         public Dictionary<string, Image> Values { get; set; } = new();
+    }
+
+    private record Grid
+    {
+        [ModelTitle(Title = "Rows")]
+        public List<List<int>> Rows { get; set; } = [];
     }
 
     private static Product CreateProduct() => new()
@@ -98,15 +137,16 @@ public class SchemaDataStoreTests
         Name = "Product 1",
         PriceCents = 100,
         Status = Status.Active,
-        Images = [new Image { ImageId = 10, ImageKey = "i0", AltText = "a0" }, new Image { ImageId = 11, ImageKey = "i1" }],
+        Images = [new Image { ImageId = 10, ImageKey = "i0", AltText = "a0", Tags = ["it0"] }, new Image { ImageId = 11, ImageKey = "i1" }],
         Tags = ["t0"],
+        MainImage = new Image { ImageKey = "main", AltText = "m", Tags = ["mt0"] },
         Renamed = "r",
     };
 
     [Fact]
     public void Build_ShouldCreateTopLevelNodesFromModelAttributesInOrder()
     {
-        var store = new SchemaDataStore<Product>(CreateProduct());
+        var store = new SchemaDataStore<Product>();
 
         store.Root.Value.BeNull();
         store.Root.Children.Select(x => x.Value.NotNull().JsonPath).ToArray()
@@ -120,12 +160,13 @@ public class SchemaDataStoreTests
     [Fact]
     public void Build_ShouldMapAttributesAndInferEditor()
     {
-        var store = new SchemaDataStore<Product>(CreateProduct());
+        var store = new SchemaDataStore<Product>();
 
         SchemaItemData name = store.GetItem("Name").NotNull();
         name.Kind.Be(SchemaItemKind.Property);
         name.Editor.Be(ModelEditor.Text);
         name.Text.Be("Name");
+        name.Icon.Be("label");
         name.Description.Be("The name");
         name.IsRequired.BeTrue();
         name.IsReadOnly.BeFalse();
@@ -151,78 +192,125 @@ public class SchemaDataStoreTests
     }
 
     [Fact]
-    public void Build_ShouldCreateCollectionItemNodes()
+    public void Build_ShouldCreateWildcardCollectionItemNodes()
     {
-        var store = new SchemaDataStore<Product>(CreateProduct());
+        var store = new SchemaDataStore<Product>();
 
         TreeNode<SchemaItemData> images = store.Find("Images").NotNull();
         images.Value.NotNull().Kind.Be(SchemaItemKind.Collection);
         images.Value.NotNull().Editor.Be(ModelEditor.None);
-        images.Children.Select(x => x.Value.NotNull().JsonPath).ToArray().Be(["Images:0", "Images:1"]);
+        images.Value.NotNull().Icon.Be("list");
+        images.Children.Select(x => x.Value.NotNull().JsonPath).ToArray().Be(["Images:*"]);
 
-        TreeNode<SchemaItemData> item = images.Children[1];
+        TreeNode<SchemaItemData> item = images.Children[0];
         item.Value.NotNull().Kind.Be(SchemaItemKind.CollectionItem);
-        item.Value.NotNull().Text.Be("Images [1]");
+        item.Value.NotNull().Text.Be("Images [*]");
+        item.Value.NotNull().Icon.Be("folder");
+        (item.Value.NotNull().DataType == typeof(Image)).BeTrue();
         ReferenceEquals(images, item.Parent).BeTrue();
-        item.Children.Select(x => x.Value.NotNull().JsonPath).ToArray().Be(["Images:1:ImageKey", "Images:1:AltText"]);
+        item.Children.Select(x => x.Value.NotNull().JsonPath).ToArray().Be(["Images:*:ImageKey", "Images:*:AltText", "Images:*:Tags"]);
         item.Children.All(x => ReferenceEquals(item, x.Parent)).BeTrue();
 
-        SchemaItemData imageKey = store.GetItem("Images:1:ImageKey").NotNull();
+        SchemaItemData imageKey = store.GetItem("Images:*:ImageKey").NotNull();
         imageKey.Text.Be("Image Key");
         imageKey.IsRequired.BeTrue();
         imageKey.MaxLength.Be(50);
 
-        SchemaItemData tag = store.GetItem("Tags:0").NotNull();
+        SchemaItemData tag = store.GetItem("Tags:*").NotNull();
         tag.Kind.Be(SchemaItemKind.CollectionItem);
         tag.Editor.Be(ModelEditor.Text);
         tag.MaxLength.Be(10);
-        store.Find("Tags:0").NotNull().IsLeaf.BeTrue();
+        store.Find("Tags:*").NotNull().IsLeaf.BeTrue();
     }
 
     [Fact]
-    public void Build_ShouldCreateNestedObjectNodes()
+    public void Build_ShouldCreateNestedCollectionPaths()
     {
-        Product product = CreateProduct() with { MainImage = new Image { ImageKey = "main" } };
-        var store = new SchemaDataStore<Product>(product);
+        var store = new SchemaDataStore<Product>();
+
+        SchemaItemData imageTag = store.GetItem("Images:*:Tags:*").NotNull();
+        imageTag.Kind.Be(SchemaItemKind.CollectionItem);
+        imageTag.Text.Be("Image Tags [*]");
+        store.Find("Images:*:Tags:*").NotNull().IsLeaf.BeTrue();
+
+        var grid = new SchemaDataStore<Grid>();
+        grid.Nodes.Select(x => x.Value.NotNull().JsonPath).ToArray().Be(["Rows", "Rows:*", "Rows:*:*"]);
+        grid.GetItem("Rows:*").NotNull().Editor.Be(ModelEditor.None);
+        grid.GetItem("Rows:*:*").NotNull().Editor.Be(ModelEditor.Number);
+    }
+
+    [Fact]
+    public void Build_ShouldExpandNestedObjectsWithoutInstance()
+    {
+        var store = new SchemaDataStore<Product>();
 
         TreeNode<SchemaItemData> mainImage = store.Find("MainImage").NotNull();
         mainImage.Value.NotNull().Kind.Be(SchemaItemKind.Object);
-        mainImage.Children.Select(x => x.Value.NotNull().JsonPath).ToArray().Be(["MainImage:ImageKey", "MainImage:AltText"]);
-
-        var emptyStore = new SchemaDataStore<Product>(CreateProduct());
-        emptyStore.Find("MainImage").NotNull().IsLeaf.BeTrue();
+        mainImage.Value.NotNull().Icon.Be("data_object");
+        mainImage.Children.Select(x => x.Value.NotNull().JsonPath).ToArray().Be(["MainImage:ImageKey", "MainImage:AltText", "MainImage:Tags"]);
+        store.Exists("MainImage:Tags:*").BeTrue();
     }
 
     [Fact]
-    public void Build_ShouldUseDictionaryKeysAsSegments()
+    public void Build_ShouldUseWildcardForDictionaryValues()
     {
-        var lookup = new Lookup { Values = new() { ["first"] = new Image { ImageKey = "k1" }, ["a:b"] = new Image() } };
-        var store = new SchemaDataStore<Lookup>(lookup);
+        var store = new SchemaDataStore<Lookup>();
 
-        store.List("Values").Select(x => x.Value.NotNull().JsonPath).ToArray().Be(["Values:first"]);
-        store.Exists("Values:first:ImageKey").BeTrue();
+        store.List("Values").Select(x => x.Value.NotNull().JsonPath).ToArray().Be(["Values:*"]);
+        store.Exists("Values:*:ImageKey").BeTrue();
+        store.Find("Values:first:ImageKey").NotNull().Value.NotNull().JsonPath.Be("Values:*:ImageKey");
     }
 
     [Fact]
-    public void Build_ShouldStopOnReferenceCycles()
+    public void Build_ShouldStopOnRecursiveTypes()
     {
-        var node = new Node { Name = "n0" };
-        node.Next = node;
+        var node = new SchemaDataStore<Node>();
+        node.Nodes.Select(x => x.Value.NotNull().JsonPath).ToArray().Be(["Name", "Next"]);
+        node.Find("Next").NotNull().IsLeaf.BeTrue();
 
-        var store = new SchemaDataStore<Node>(node);
+        var category = new SchemaDataStore<Category>();
+        category.Nodes.Select(x => x.Value.NotNull().JsonPath).ToArray().Be(["Name", "Children", "Children:*"]);
+        category.Find("Children:*").NotNull().IsLeaf.BeTrue();
 
-        store.Find("Next").NotNull().IsLeaf.BeTrue();
-        store.Count.Be(2);
+        var owner = new SchemaDataStore<Owner>();
+        owner.Nodes.Select(x => x.Value.NotNull().JsonPath).ToArray().Be(["Pet", "Pet:Name", "Pet:Owner"]);
+        owner.Find("Pet:Owner").NotNull().IsLeaf.BeTrue();
     }
 
     [Fact]
-    public void Find_ShouldUseConfigurationPathStyle()
+    public void Build_ShouldExpandSameTypeInSiblingBranches()
     {
-        var store = new SchemaDataStore<Product>(CreateProduct());
+        var store = new SchemaDataStore<Product>();
 
-        store.Find("images/0/imagekey").NotNull().Value.NotNull().JsonPath.Be("Images:0:ImageKey");
+        store.Exists("Images:*:ImageKey").BeTrue();
+        store.Exists("MainImage:ImageKey").BeTrue();
+    }
+
+    [Fact]
+    public void Build_ShouldCacheSchemaPerType()
+    {
+        TreeNode<SchemaItemData> schema = SchemaTypeBuilder.Build<Product>();
+
+        ReferenceEquals(schema, SchemaTypeBuilder.Build<Product>()).BeTrue();
+        ReferenceEquals(schema, new SchemaDataStore<Product>().Root).BeTrue();
+        ReferenceEquals(schema, SchemaTypeBuilder.Build<Lookup>()).BeFalse();
+
+        var results = new ConcurrentBag<TreeNode<SchemaItemData>>();
+        Parallel.For(0, 50, _ => results.Add(SchemaTypeBuilder.Build<Grid>()));
+        results.Distinct().Count().Be(1);
+    }
+
+    [Fact]
+    public void Find_ShouldResolveDataPathsAndConfigurationPathStyle()
+    {
+        var store = new SchemaDataStore<Product>();
+
+        store.Find("images/0/imagekey").NotNull().Value.NotNull().JsonPath.Be("Images:*:ImageKey");
+        store.Find("Images:5:Tags:2").NotNull().Value.NotNull().JsonPath.Be("Images:*:Tags:*");
+        store.Find("Images/*/ImageKey").NotNull().Value.NotNull().JsonPath.Be("Images:*:ImageKey");
         store.Find("RENAMEDVALUE").NotNull().Value.NotNull().Text.Be("Renamed");
-        store.Find("Images:2").BeNull();
+        store.Find("Images:0:Missing").BeNull();
+        store.Find("MainImage:0").BeNull();
         store.Find("Name:Missing").BeNull();
         store.TryFind("Missing", out _).BeFalse();
         store.GetItem("Missing").BeNull();
@@ -234,10 +322,11 @@ public class SchemaDataStoreTests
     [Fact]
     public void List_ShouldReturnChildren()
     {
-        var store = new SchemaDataStore<Product>(CreateProduct());
+        var store = new SchemaDataStore<Product>();
 
         store.List().Count.Be(store.Root.Children.Count);
-        store.List("Images:0").Select(x => x.Value.NotNull().Text).ToArray().Be(["Image Key", "Alt Text"]);
+        store.List("Images:*").Select(x => x.Value.NotNull().Text).ToArray().Be(["Image Key", "Alt Text", "Image Tags"]);
+        store.List("Images:3").Count.Be(3);
         store.List("Name").Count.Be(0);
         store.List("Missing").Count.Be(0);
     }
@@ -246,40 +335,20 @@ public class SchemaDataStoreTests
     public void Nodes_ShouldBeDepthFirstAndMatchJsonDataStorePaths()
     {
         Product product = CreateProduct();
-        var store = new SchemaDataStore<Product>(product);
-        var json = new JsonDataStore<Product>(product);
+        var store = new SchemaDataStore<Product>();
+        var json = new JsonDataStore().Load(product);
 
         store.Nodes.Count.Be(store.Count);
-        store.Nodes.Select(x => x.Value.NotNull().JsonPath).Take(9).ToArray()
-            .Be(["ProductKey", "Name", "PriceCents", "Currency", "Status", "CreatedUtc", "Images", "Images:0", "Images:0:ImageKey"]);
+        store.Nodes.Select(x => x.Value.NotNull().JsonPath).Take(12).ToArray()
+            .Be(["ProductKey", "Name", "PriceCents", "Currency", "Status", "CreatedUtc", "Images", "Images:*", "Images:*:ImageKey", "Images:*:AltText", "Images:*:Tags", "Images:*:Tags:*"]);
 
+        // Bind every collection wildcard to the first item, all schema paths must exist in the data
         store.Nodes
-            .All(x => json.Exists(x.Value.NotNull().JsonPath))
+            .Select(x => x.Value.NotNull().JsonPath.Replace("*", "0"))
+            .All(json.Exists)
             .BeTrue();
 
-        json.GetValue<string>(store.GetItem("Images:1:ImageKey").NotNull().JsonPath).Be("i1");
-    }
-
-    [Fact]
-    public void SetIcon_ShouldOverrideIconsPerKind()
-    {
-        var builder = new SchemaItemDataBuilder<Product>()
-            .SetIcon(SchemaItemKind.Property, "p")
-            .SetIcon(SchemaItemKind.Collection, "c")
-            .SetIcon(SchemaItemKind.CollectionItem, "ci");
-
-        var store = new SchemaDataStore<Product>(CreateProduct(), builder);
-
-        store.GetItem("Name").NotNull().Icon.Be("p");
-        store.GetItem("Images").NotNull().Icon.Be("c");
-        store.GetItem("Images:0").NotNull().Icon.Be("ci");
-        store.GetItem("MainImage").NotNull().Icon.Be("data_object");
-    }
-
-    [Fact]
-    public void Constructor_ShouldThrow_WhenArgumentsAreNull()
-    {
-        Verify.Throws<ArgumentNullException>(() => new SchemaDataStore<Product>(null!));
-        Verify.Throws<ArgumentNullException>(() => new SchemaDataStore<Product>(CreateProduct(), null!));
+        json.GetValue<string>("Images:1:ImageKey").Be("i1");
+        store.GetItem("Images:1:ImageKey").NotNull().JsonPath.Be("Images:*:ImageKey");
     }
 }

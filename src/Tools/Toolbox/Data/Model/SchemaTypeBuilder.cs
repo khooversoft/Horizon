@@ -1,6 +1,5 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Concurrent;
-using System.Globalization;
 using System.Reflection;
 using System.Text.Json.Serialization;
 using Toolbox.Extensions;
@@ -10,26 +9,38 @@ using Toolbox.Types;
 namespace Toolbox.Data;
 
 /// <summary>
-/// Builds a tree that represents the properties of a T value that are decorated with "Model*" attributes
+/// Builds and caches the schema tree of a type from its "Model*" attributed properties.
+/// The schema is built from the type only (no instance), so it is built once per type and shared.
+/// 
+/// Builds the schema tree of type T from its properties that are decorated with "Model*" attributes
 /// (<see cref="ModelTitleAttribute"/>, <see cref="ModelEditorAttribute"/>).
 ///
+/// The schema is built from the type only (no instance), is built once per type and cached; callers must not modify the
+/// returned tree. Use <see cref="JsonDataStore"/> to read, add or remove values (e.g. collection items) of an instance.
+///
 /// The root node has no value; its children are the top-level properties of T ordered by <see cref="ModelEditorAttribute.Order"/>.
-/// Nested objects and collections become nodes whose children are their properties or items. Collection items are
-/// built from the data value, so each item gets its own node.
+/// Nested objects become nodes whose children are their properties. Collections (array, list, dictionary) have a single
+/// <see cref="SchemaItemKind.CollectionItem"/> child addressed by "*" that describes every item of the collection.
 ///
 /// <see cref="SchemaItemData.JsonPath"/> uses the .NET configuration binding style, same as <see cref="JsonDataStore"/>.
 ///
 /// "ProductKey" - property off the root
 /// "Images" - collection
-/// "Images:0" - item 0 of the collection
-/// "Images:0:ImageKey" - property of item 0
+/// "Images:*" - any item of the collection
+/// "Images:*:ImageKey" - property of any item
+/// "Images:*:Tags:*" - any tag of any image
+///
+/// Recursive types are stopped at the type level, a type that is already being expanded higher up in the tree
+/// is added as a node but its children are not expanded.
 /// </summary>
-public class SchemaItemDataBuilder<T> where T : class
+public static class SchemaTypeBuilder
 {
-    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> _propertyCache = new();
-    private static readonly char[] _delimiters = [':', '/'];
+    public const string Wildcard = "*";
 
-    private readonly Dictionary<SchemaItemKind, string> _icons = new()
+    private static readonly ConcurrentDictionary<Type, TreeNode<SchemaItemData>> _schemaCache = new();
+    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> _propertyCache = new();
+
+    private static readonly IReadOnlyDictionary<SchemaItemKind, string> _icons = new Dictionary<SchemaItemKind, string>
     {
         [SchemaItemKind.Property] = "label",
         [SchemaItemKind.Object] = "data_object",
@@ -37,30 +48,30 @@ public class SchemaItemDataBuilder<T> where T : class
         [SchemaItemKind.CollectionItem] = "folder",
     };
 
-    public SchemaItemDataBuilder<T> SetIcon(SchemaItemKind kind, string icon) { _icons[kind] = icon.NotEmpty(); return this; }
+    // Only root schemas are cached, a nested type's sub-tree depends on its ancestors (recursive type stop)
+    public static TreeNode<SchemaItemData> Build<T>() => _schemaCache.GetOrAdd(typeof(T), static t => Create(t));
 
-    public TreeNode<SchemaItemData> Build(T dataValue)
+    public static TreeNode<SchemaItemData> Build(Type type) => _schemaCache.GetOrAdd(type.NotNull(), static t => Create(t));
+
+    private static TreeNode<SchemaItemData> Create(Type type)
     {
-        dataValue.NotNull();
-
         var root = new TreeNode<SchemaItemData>();
-        var visiting = new HashSet<object>(ReferenceEqualityComparer.Instance) { dataValue };
+        var expanding = new HashSet<Type> { type };
 
-        AddProperties(root, typeof(T), dataValue, null, visiting);
+        AddProperties(root, type, null, expanding);
         return root;
     }
 
     // Nodes are always created through parent.Add(value) so every node's Parent is the live parent node
-    private void AddProperties(TreeNode<SchemaItemData> parent, Type type, object value, string? path, HashSet<object> visiting)
+    private static void AddProperties(TreeNode<SchemaItemData> parent, Type type, string? path, HashSet<Type> expanding)
     {
-        foreach (PropertyInfo property in GetModelProperties(type))
+        foreach (PropertyInfo property in GetModelProperties(Nullable.GetUnderlyingType(type) ?? type))
         {
-            string propertyPath = Combine(path, GetJsonName(property));
-            AddProperty(parent, property, property.GetValue(value), propertyPath, visiting);
+            AddProperty(parent, property, Combine(path, GetJsonName(property)), expanding);
         }
     }
 
-    private void AddProperty(TreeNode<SchemaItemData> parent, PropertyInfo property, object? value, string path, HashSet<object> visiting)
+    private static void AddProperty(TreeNode<SchemaItemData> parent, PropertyInfo property, string path, HashSet<Type> expanding)
     {
         ModelTitleAttribute? title = property.GetCustomAttribute<ModelTitleAttribute>();
         ModelEditorAttribute? editor = property.GetCustomAttribute<ModelEditorAttribute>();
@@ -80,48 +91,42 @@ public class SchemaItemDataBuilder<T> where T : class
         };
 
         TreeNode<SchemaItemData> node = parent.Add(data);
-        AddChildren(node, kind, type, value, editor, visiting);
+        AddChildren(node, kind, type, editor, expanding);
     }
 
-    private void AddChildren(TreeNode<SchemaItemData> node, SchemaItemKind kind, Type type, object? value, ModelEditorAttribute? editor, HashSet<object> visiting)
+    private static void AddChildren(TreeNode<SchemaItemData> node, SchemaItemKind kind, Type type, ModelEditorAttribute? editor, HashSet<Type> expanding)
     {
-        if (value is null || kind == SchemaItemKind.Property) return;
+        if (kind == SchemaItemKind.Property) return;
 
-        // Guard against reference cycles in the data value
-        if (!visiting.Add(value)) return;
+        // Type-level stop for recursive types, a type already being expanded higher up is not expanded again
+        if (!expanding.Add(type)) return;
 
         try
         {
-            SchemaItemData data = node.Value.NotNull();
-
             switch (kind)
             {
                 case SchemaItemKind.Object:
-                    AddProperties(node, type, value, data.JsonPath, visiting);
+                    AddProperties(node, type, node.Value.NotNull().JsonPath, expanding);
                     break;
 
                 case SchemaItemKind.Collection:
-                    Type elementType = GetElementType(type);
-                    foreach ((string segment, object? item) in ListItems(value))
-                    {
-                        AddCollectionItem(node, elementType, segment, item, editor, visiting);
-                    }
+                    AddCollectionItem(node, GetElementType(type), editor, expanding);
                     break;
             }
         }
         finally
         {
-            visiting.Remove(value);
+            expanding.Remove(type);
         }
     }
 
-    private void AddCollectionItem(TreeNode<SchemaItemData> parent, Type elementType, string segment, object? item, ModelEditorAttribute? editor, HashSet<object> visiting)
+    private static void AddCollectionItem(TreeNode<SchemaItemData> parent, Type elementType, ModelEditorAttribute? editor, HashSet<Type> expanding)
     {
         SchemaItemData collection = parent.Value.NotNull();
         SchemaItemKind elementKind = GetKind(elementType);
         bool isScalar = elementKind == SchemaItemKind.Property;
 
-        var data = new SchemaItemData(isScalar ? GetEditor(elementType, editor?.Options) : ModelEditor.None, $"{collection.Text} [{segment}]", _icons[SchemaItemKind.CollectionItem], Combine(collection.JsonPath, segment))
+        var data = new SchemaItemData(isScalar ? GetEditor(elementType, editor?.Options) : ModelEditor.None, $"{collection.Text} [{Wildcard}]", _icons[SchemaItemKind.CollectionItem], Combine(collection.JsonPath, Wildcard))
         {
             Kind = SchemaItemKind.CollectionItem,
             DataType = elementType,
@@ -132,31 +137,7 @@ public class SchemaItemDataBuilder<T> where T : class
         };
 
         TreeNode<SchemaItemData> node = parent.Add(data);
-        AddChildren(node, elementKind, elementType, item, editor, visiting);
-    }
-
-    private static IEnumerable<(string Segment, object? Item)> ListItems(object value)
-    {
-        if (value is IDictionary dictionary)
-        {
-            foreach (DictionaryEntry entry in dictionary)
-            {
-                string? key = Convert.ToString(entry.Key, CultureInfo.InvariantCulture);
-
-                // Keys that are not valid path segments cannot be addressed by a path
-                if (string.IsNullOrEmpty(key) || key.IndexOfAny(_delimiters) >= 0) continue;
-                yield return (key, entry.Value);
-            }
-
-            yield break;
-        }
-
-        int index = 0;
-        foreach (object? item in (IEnumerable)value)
-        {
-            yield return (index.ToString(CultureInfo.InvariantCulture), item);
-            index++;
-        }
+        AddChildren(node, elementKind, elementType, editor, expanding);
     }
 
     private static IReadOnlyList<PropertyInfo> GetModelProperties(Type type) => _propertyCache.GetOrAdd(type, static t => t

@@ -1,6 +1,7 @@
 ﻿using System.Text.Json.Nodes;
+using Toolbox.Tools;
 
-namespace Toolbox.Tools;
+namespace Toolbox.Data;
 
 /// <summary>
 /// Checkpoint support: a checkpoint pushes a snapshot (deep copy) of the current tree onto a stack so that later
@@ -29,7 +30,7 @@ public partial class JsonDataStore
     public bool HasCheckpoint(string id)
     {
         id.NotEmpty();
-        lock (_lock) return FindCheckpoint(id) >= 0;
+        lock (_lock) return FindCheckpoint(id) is not null;
     }
 
     /// <summary>
@@ -41,14 +42,17 @@ public partial class JsonDataStore
     {
         string checkpointId = id ?? Guid.NewGuid().ToString();
         checkpointId.NotEmpty();
+        CheckpointMarker marker;
 
         lock (_lock)
         {
-            FindCheckpoint(checkpointId).Assert(x => x < 0, $"Checkpoint already exists, id={checkpointId}");
-            _checkpoints.Push(new CheckpointMarker(checkpointId, _root.DeepClone()));
+            (FindCheckpoint(checkpointId) is null).Assert(x => x, $"Checkpoint already exists, id={checkpointId}");
+            marker = new CheckpointMarker(checkpointId, _root.DeepClone());
+            _checkpoints.Push(marker);
         }
 
-        return new FinalizeScope<string>(checkpointId, x => TryUnwind(x, restore: true), x => TryUnwind(x, restore: false));
+        // Bind the scope to its own marker, not the id, so a stale scope never unwinds a newer checkpoint reusing the id
+        return new FinalizeScope<string>(checkpointId, _ => TryUnwind(marker, restore: true), _ => TryUnwind(marker, restore: false));
     }
 
     /// <summary>
@@ -74,43 +78,36 @@ public partial class JsonDataStore
         string action = restore ? "restore" : "commit";
         _checkpoints.Count.Assert(x => x > 0, $"Cannot {action}, no checkpoints exist");
 
-        if (id is not null)
-        {
-            FindCheckpoint(id).Assert(x => x >= 0, $"Cannot {action}, checkpoint not found, id={id}");
-        }
+        CheckpointMarker target = id is null
+            ? _checkpoints.Peek()
+            : FindCheckpoint(id) ?? throw new ArgumentException($"Cannot {action}, checkpoint not found, id={id}");
 
-        CheckpointMarker marker;
-        do
-        {
-            marker = _checkpoints.Pop();
-        }
-        while (id is not null && marker.Id != id);
-
-        if (restore) _root = marker.Root;
+        UnwindTo(target, restore);
     }
 
-    private void TryUnwind(string id, bool restore)
+    private void UnwindTo(CheckpointMarker target, bool restore)
+    {
+        while (!ReferenceEquals(_checkpoints.Pop(), target)) { }
+
+        if (restore) _root = target.Root;
+    }
+
+    private void TryUnwind(CheckpointMarker marker, bool restore)
     {
         lock (_lock)
         {
-            // Checkpoint may have already been committed or restored explicitly (directly or by an outer checkpoint)
-            if (FindCheckpoint(id) < 0) return;
-            Unwind(id, restore);
+            // Checkpoint may have already been committed or restored explicitly (directly, by an outer checkpoint, or by Load)
+            if (!_checkpoints.Any(x => ReferenceEquals(x, marker))) return;
+            UnwindTo(marker, restore);
         }
     }
 
-    // Returns the stack depth position (0 = top) of the checkpoint, or -1 if not found
-    private int FindCheckpoint(string id)
+    private CheckpointMarker? FindCheckpoint(string id) => _checkpoints.FirstOrDefault(x => x.Id == id);
+
+    // Class (not record) so markers are compared by reference identity
+    private sealed class CheckpointMarker(string id, JsonNode root)
     {
-        int index = 0;
-        foreach (CheckpointMarker marker in _checkpoints)
-        {
-            if (marker.Id == id) return index;
-            index++;
-        }
-
-        return -1;
+        public string Id { get; } = id;
+        public JsonNode Root { get; } = root;
     }
-
-    private sealed record CheckpointMarker(string Id, JsonNode Root);
 }

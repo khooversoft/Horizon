@@ -5,32 +5,31 @@ using Toolbox.Types;
 namespace Toolbox.Data;
 
 /// <summary>
-/// Schema tree of a T value built from the "Model*" attributes on its properties, see <see cref="SchemaItemDataBuilder{T}"/>.
+/// Schema tree of type T built from the "Model*" attributes on its properties, see <see cref="SchemaTypeBuilder"/>.
 ///
-/// The tree is built once by the constructor and is immutable afterwards; this store never changes it and
+/// The tree is built from the type (no instance), once per type, and is cached and shared; this store never changes it and
 /// callers must not modify <see cref="Root"/> or its nodes. Because it is never modified, all members are thread-safe.
 ///
+/// The schema generates paths for every property of T, including nested properties, and for every collection item (array, list, dictionary).
+/// Collections are specified with "*", examples include "Images:*:ImageKey" for a list of images, or "Images:*:Tags:*" for a list of tags on each image.
+///
 /// Paths use the same addressing as .NET configuration binding and <see cref="JsonDataStore"/>; ':' is the delimiter
-/// ('/' is also accepted), names are matched case-insensitively (exact match first) and collection items are
-/// addressed by zero-based index (or key for dictionaries). For example "Images:0:ImageKey".
+/// ('/' is also accepted) and names are matched case-insensitively (exact match first). Lookups accept either the schema
+/// path ("Images:*:ImageKey") or a data path where collection items are addressed by zero-based index or dictionary key
+/// ("Images:0:ImageKey"); both resolve to the same schema node.
 /// </summary>
 public class SchemaDataStore<T> where T : class
 {
     private static readonly char[] _delimiters = [':', '/'];
 
-    public SchemaDataStore(T dataValue) : this(dataValue, new SchemaItemDataBuilder<T>()) { }
-
-    public SchemaDataStore(T dataValue, SchemaItemDataBuilder<T> builder)
+    public SchemaDataStore()
     {
-        DataValue = dataValue.NotNull();
-        Root = builder.NotNull().Build(dataValue);
+        Root = SchemaTypeBuilder.Build<T>();
         Nodes = Flatten(Root).ToArray();
     }
 
     /// <summary>Root node (no value); its children are the top-level properties of T.</summary>
     public TreeNode<SchemaItemData> Root { get; }
-
-    public T DataValue { get; }
 
     /// <summary>All nodes, excluding the root, in depth-first (pre-order) order.</summary>
     public IReadOnlyList<TreeNode<SchemaItemData>> Nodes { get; }
@@ -67,9 +66,11 @@ public class SchemaDataStore<T> where T : class
         return TryFind(path, out TreeNode<SchemaItemData>? node) ? node.Children.ToArray() : [];
     }
 
+    // A collection's only child is its "*" item node, which matches any index or dictionary key
     private static TreeNode<SchemaItemData>? FindChild(TreeNode<SchemaItemData> parent, string segment) =>
         parent.Children.FirstOrDefault(x => string.Equals(GetSegment(x), segment, StringComparison.Ordinal)) ??
-        parent.Children.FirstOrDefault(x => string.Equals(GetSegment(x), segment, StringComparison.OrdinalIgnoreCase));
+        parent.Children.FirstOrDefault(x => string.Equals(GetSegment(x), segment, StringComparison.OrdinalIgnoreCase)) ??
+        (parent.Value?.Kind == SchemaItemKind.Collection ? parent.Children.FirstOrDefault(x => GetSegment(x) == SchemaTypeBuilder.Wildcard) : null);
 
     private static string GetSegment(TreeNode<SchemaItemData> node)
     {

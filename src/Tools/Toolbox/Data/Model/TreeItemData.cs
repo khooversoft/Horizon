@@ -16,7 +16,13 @@ public class SchemaItemData
     public ModelEditor Editor { get; init; } = ModelEditor.Text;
     public string Text { get; init; } = null!;
     public string Icon { get; init; } = null!;
+
+    /// <summary>
+    /// .net configuration bind path
+    /// Collections are specified with "*", examples include "Images:*:ImageKey" for a list of images, or "Images:*:Tags:*" for a list of tags on each image.
+    /// </summary>
     public string JsonPath { get; init; }
+
     public string? Description { get; init; } = null!;
     public bool IsRequired { get; init; }
     public bool IsReadOnly { get; init; }

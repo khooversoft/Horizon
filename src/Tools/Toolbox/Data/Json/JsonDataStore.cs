@@ -1,13 +1,16 @@
 ﻿using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Toolbox.Tools;
 
-namespace Toolbox.Tools;
+namespace Toolbox.Data;
 
 /// <summary>
-/// Thread-safe store over a single JSON tree for creating and editing JSON data of a serialized model.
+/// Thread-safe store over a single JSON tree for creating and editing JSON data with support of a serializing/deserializing a model.
 /// Paths use the same addressing as .NET configuration binding; ':' is the delimiter ('/' is also accepted),
 /// property names are matched case-insensitively and array elements are addressed by zero-based index.
+/// 
+/// Construct with JsonNode, "new JsonDataStore().Load<T>(value)", or "new JsonDataStore()" to create a document from scratch.
 ///
 /// Examples...
 ///
@@ -20,25 +23,27 @@ namespace Toolbox.Tools;
 /// The store owns a private copy of the tree. Every read returns a clone or a deserialized value, so callers
 /// can never mutate the internal tree outside of the lock. Writes are validated before they are applied, so a
 /// failed write never leaves partially created nodes behind.
+///
+/// Writes create missing intermediate nodes; a missing node is created as an array when the next segment is an
+/// index, otherwise as an object.
 /// </summary>
 public partial class JsonDataStore
 {
     private static readonly char[] _delimiters = [':', '/'];
     private readonly Lock _lock = new();
-    private JsonNode _root;
-    private JsonNode _original;
+
+    public JsonDataStore(JsonSerializerOptions? options = null)
+    {
+        Options = options ?? Json.JsonSerializerOptions;
+    }
 
     public JsonDataStore(JsonNode jsonNode, JsonSerializerOptions? options = null)
     {
         jsonNode.NotNull();
 
         Options = options ?? Json.JsonSerializerOptions;
-        _root = jsonNode.DeepClone();
-        _original = _root.DeepClone();
+        Load(jsonNode);
     }
-
-    /// <summary>Serializer options used to convert values to and from JSON nodes.</summary>
-    public JsonSerializerOptions Options { get; }
 
     public bool IsModified
     {
@@ -49,23 +54,6 @@ public partial class JsonDataStore
     public JsonNode GetRoot()
     {
         lock (_lock) return _root.DeepClone();
-    }
-
-    public string ToJson()
-    {
-        lock (_lock) return _root.ToJsonString(Options);
-    }
-
-    /// <summary>Discards all changes, restoring the tree to the original (or last accepted) state.</summary>
-    public void Cancel()
-    {
-        lock (_lock) _root = _original.DeepClone();
-    }
-
-    /// <summary>Makes the current tree the new original state; <see cref="IsModified"/> becomes false.</summary>
-    public void AcceptChanges()
-    {
-        lock (_lock) _original = _root.DeepClone();
     }
 
     public bool Exists(string jsonPath)
